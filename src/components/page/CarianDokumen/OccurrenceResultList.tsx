@@ -1,31 +1,24 @@
 import { Spinner } from '@govtechmy/myds-react/spinner'
 import { clx } from '@govtechmy/myds-react/utils'
-import type { PageOccurrenceItem } from './PageOccurrenceResultSearch'
+import type { OccurrenceItem } from './PageOccurrenceResultSearch'
 
 interface OccurrenceResultListProps {
-  pages: PageOccurrenceItem[]
+  occurrences: OccurrenceItem[]
   isFetching: boolean
   hasError: boolean
   selectedOccurrence: number | null
   onOccurrenceSelect: (occurrence: number) => void
+  searchText: string
 }
 
 export default function OccurrenceResultList({
-  pages,
+  occurrences,
   isFetching,
   hasError,
   selectedOccurrence,
   onOccurrenceSelect,
+  searchText,
 }: OccurrenceResultListProps) {
-  // Backend counts are authoritative; a snippet may be missing when the page has no extractable text.
-  const occurrences = pages.flatMap((page) =>
-    Array.from({ length: page.occurrences }, (_, index) => ({
-      pageNumber: page.pageNumber,
-      searchText: page.searchText,
-      snippet: page.snippets[index],
-    }))
-  )
-
   return (
     <div className="flex h-[300px] w-full flex-col overflow-hidden rounded-xl border border-otl-gray-200 bg-bg-dialog p-2 lg:h-auto lg:min-h-0 lg:flex-1">
       {occurrences.length > 0 ? (
@@ -60,7 +53,7 @@ export default function OccurrenceResultList({
                     title={
                       item.snippet
                         ? `${item.snippet.before}${item.snippet.match}${item.snippet.after}`
-                        : item.searchText
+                        : searchText
                     }
                   >
                     {item.snippet ? (
@@ -70,7 +63,7 @@ export default function OccurrenceResultList({
                         {item.snippet.after}
                       </>
                     ) : (
-                      <span className="font-medium">{item.searchText}</span>
+                      <span className="font-medium">{searchText}</span>
                     )}
                   </span>
                   <span
