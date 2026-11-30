@@ -22,7 +22,7 @@ export default function OccurrenceResultList({
   return (
     <div className="flex h-[300px] w-full flex-col overflow-hidden rounded-xl border border-otl-gray-200 bg-bg-dialog p-2 lg:h-auto lg:min-h-0 lg:flex-1">
       {occurrences.length > 0 ? (
-        <ol className="flex h-full flex-col overflow-y-auto">
+        <ol className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {occurrences.map((item, index) => {
             const occurrence = index + 1
             const isSelected = selectedOccurrence === occurrence
@@ -87,6 +87,11 @@ export default function OccurrenceResultList({
       ) : (
         <p className="flex h-full items-center justify-center text-body-xs text-txt-black-500">
           Tiada perkataan ditemui
+        </p>
+      )}
+      {occurrences.length > 0 && hasError && (
+        <p role="alert" className="shrink-0 px-2.5 pt-1.5 text-body-xs text-txt-danger">
+          Sebahagian perkataan gagal dimuatkan
         </p>
       )}
     </div>

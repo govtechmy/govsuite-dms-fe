@@ -1,6 +1,6 @@
 import { authAxios, resolveApiUrl } from './http'
 import { getEnv } from '@/config/runtimeEnv'
-import type { CatalogListMeta } from './catalog.svc'
+import { DEFAULT_CATALOG_LIST_META, type CatalogListMeta } from './catalog.svc'
 
 export interface HybridSearchFile {
   path: string
@@ -91,7 +91,7 @@ export const postHybridSearch = async ({
   }
 }
 
-// Full Text Post Record
+// Exact keyword search within one record: one item per occurrence, with its snippet and page URL.
 export interface ExactSearchItem {
   pageNumber: number
   occurrenceInPage: number
@@ -127,7 +127,7 @@ export const postExactSearch = async (
 
     return {
       items: items,
-      meta: payload?.meta,
+      meta: { ...DEFAULT_CATALOG_LIST_META, ...payload?.meta },
     }
   } catch (error) {
     console.error('Error getting exact search:', error)

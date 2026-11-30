@@ -126,7 +126,7 @@ export default function PageOccurrenceResultSearch({
     }
   }, [recordId, query, onOccurrenceSelect])
 
-  // Occurrences are numbered across loaded pages in page order; map back to the owning page.
+  // Occurrences are numbered from 1 in list order, so the row sits at index occurrence - 1.
   const handleOccurrenceSelect = (occurrence: number) => {
     const row = occurrences[occurrence - 1]
     if (!row) return
