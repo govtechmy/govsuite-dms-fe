@@ -682,7 +682,9 @@ export default function PdfJsDocumentViewer({
     }
 
     const updatePageWidth = () => {
-      const nextWidth = Math.floor(container.clientWidth - 24)
+      // Subtract the viewport's p-3 padding (24px) and the page wrapper's border (2px) so the
+      // page never overflows horizontally — overflow lets scrollIntoView shift the view sideways.
+      const nextWidth = Math.floor(container.clientWidth - 26)
       if (nextWidth > 0) {
         setPageWidth((previousWidth) => (previousWidth === nextWidth ? previousWidth : nextWidth))
       }
@@ -703,7 +705,8 @@ export default function PdfJsDocumentViewer({
     return () => {
       resizeObserver.disconnect()
     }
-  }, [])
+    // The viewport only mounts once fileUrl is set, so re-attach when it changes.
+  }, [fileUrl])
 
   const handlePageTextSuccess = (pageNumber: number, payload: TextLayerSuccessPayload) => {
     const nextPageItems = extractTextItems(payload.items)
