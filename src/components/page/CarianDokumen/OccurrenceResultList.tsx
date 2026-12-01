@@ -1,35 +1,52 @@
 import { Spinner } from '@govtechmy/myds-react/spinner'
 import { clx } from '@govtechmy/myds-react/utils'
-import type { PageOccurrenceItem } from './PageOccurrenceResultSearch'
+import type { OccurrenceItem } from './PageOccurrenceResultSearch'
+import { useRef, type UIEvent } from 'react'
+
+const SCROLL_THRESHOLD = 40
 
 interface OccurrenceResultListProps {
-  pages: PageOccurrenceItem[]
+  occurrences: OccurrenceItem[]
   isFetching: boolean
   hasError: boolean
   selectedOccurrence: number | null
   onOccurrenceSelect: (occurrence: number) => void
+  searchText: string
+  onLazyLoad: () => void
 }
 
 export default function OccurrenceResultList({
-  pages,
+  occurrences,
   isFetching,
   hasError,
   selectedOccurrence,
   onOccurrenceSelect,
+  searchText,
+  onLazyLoad,
 }: OccurrenceResultListProps) {
-  // Backend counts are authoritative; a snippet may be missing when the page has no extractable text.
-  const occurrences = pages.flatMap((page) =>
-    Array.from({ length: page.occurrences }, (_, index) => ({
-      pageNumber: page.pageNumber,
-      searchText: page.searchText,
-      snippet: page.snippets[index],
-    }))
-  )
+  const lazyLoadRequestedRef = useRef(false)
+  const lastScrollTopRef = useRef(0)
+
+  const handleLazyLoadScroll = (event: UIEvent<HTMLOListElement>) => {
+    const target = event.currentTarget
+    const isScrollingDown = target.scrollTop > lastScrollTopRef.current
+    lastScrollTopRef.current = target.scrollTop
+    const distanceToBottom = target.scrollHeight - target.scrollTop - target.clientHeight
+
+    if (distanceToBottom > SCROLL_THRESHOLD) {
+      lazyLoadRequestedRef.current = false
+    }
+
+    if (distanceToBottom <= SCROLL_THRESHOLD && isScrollingDown && !lazyLoadRequestedRef.current) {
+      lazyLoadRequestedRef.current = true
+      onLazyLoad()
+    }
+  }
 
   return (
-    <div className="flex h-[300px] w-full flex-col overflow-hidden rounded-xl border border-otl-gray-200 bg-bg-dialog p-2 lg:h-auto lg:min-h-0 lg:flex-1">
+    <div className="flex h-[300px] w-full flex-col overflow-hidden rounded-xl border border-otl-gray-200 bg-bg-dialog p-2 lg:h-auto lg:min-h-0 lg:max-h-[300px] lg:flex-1">
       {occurrences.length > 0 ? (
-        <ol className="flex h-full flex-col overflow-y-auto">
+        <ol className="flex h-full flex-col overflow-y-auto" onScroll={handleLazyLoadScroll}>
           {occurrences.map((item, index) => {
             const occurrence = index + 1
             const isSelected = selectedOccurrence === occurrence
@@ -60,7 +77,7 @@ export default function OccurrenceResultList({
                     title={
                       item.snippet
                         ? `${item.snippet.before}${item.snippet.match}${item.snippet.after}`
-                        : item.searchText
+                        : searchText
                     }
                   >
                     {item.snippet ? (
@@ -70,7 +87,7 @@ export default function OccurrenceResultList({
                         {item.snippet.after}
                       </>
                     ) : (
-                      <span className="font-medium">{item.searchText}</span>
+                      <span className="font-medium">{searchText}</span>
                     )}
                   </span>
                   <span
@@ -94,6 +111,11 @@ export default function OccurrenceResultList({
       ) : (
         <p className="flex h-full items-center justify-center text-body-xs text-txt-black-500">
           Tiada perkataan ditemui
+        </p>
+      )}
+      {occurrences.length > 0 && hasError && (
+        <p role="alert" className="shrink-0 px-2.5 pt-1.5 text-body-xs text-txt-danger">
+          Sebahagian perkataan gagal dimuatkan
         </p>
       )}
     </div>
