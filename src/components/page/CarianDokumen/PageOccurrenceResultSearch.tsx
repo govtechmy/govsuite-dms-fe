@@ -1,9 +1,7 @@
 import { Spinner } from '@govtechmy/myds-react/spinner'
-import { useEffect, useState } from 'react'
-import { getRecordPagesByKeyword, type RecordKeywordPage } from '@/services/catalog.svc'
-import { getRecordViewPages } from '@/services/getRecordInfo.svc'
+import { useEffect, useState, useRef } from 'react'
 import OccurrenceResultList from './OccurrenceResultList'
-import PageOccurrenceList from './PageOccurrenceList'
+import { postExactSearch, type ExactSearchItem } from '@/services/search.svc'
 
 export interface OccurrenceSnippet {
   before: string
@@ -11,12 +9,11 @@ export interface OccurrenceSnippet {
   after: string
 }
 
-export interface PageOccurrenceItem {
+export interface OccurrenceItem {
   pageNumber: number
-  occurrences: number
-  searchText: string
+  occurrenceInPage: number
   recordPageUrl: string
-  snippets: OccurrenceSnippet[]
+  snippet: OccurrenceSnippet | undefined
 }
 
 export interface OccurrenceSelection {
@@ -38,49 +35,36 @@ interface PageOccurrenceResultSearchProps {
 // Short leading context keeps the matched word visible in a single truncated row.
 const SNIPPET_BEFORE_LENGTH = 15
 const SNIPPET_AFTER_LENGTH = 40
+const EXACT_SEARCH_LIMIT = 10
 
-// Mirrors the backend occurrence pattern: case-insensitive, whole-word, flexible whitespace.
-function extractSnippets(html: string, query: string): OccurrenceSnippet[] {
-  // Join text nodes with spaces: adjacent block elements otherwise merge words ("MALAYSIAAkta").
-  const body = new DOMParser().parseFromString(html, 'text/html').body
-  const walker = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT)
-  const textParts: string[] = []
-  while (walker.nextNode()) textParts.push(walker.currentNode.textContent ?? '')
-  const text = textParts.join(' ').replace(/\s+/g, ' ').trim()
-  const escapedQuery = query
-    .trim()
-    .replace(/\s+/g, ' ')
-    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    .replace(/ /g, '\\s+')
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${escapedQuery}(?![\\p{L}\\p{N}_])`, 'giu')
-
-  return Array.from(text.matchAll(pattern), (match) => {
-    const start = match.index
-    const end = start + match[0].length
-    const beforeStart = Math.max(0, start - SNIPPET_BEFORE_LENGTH)
-    const afterEnd = Math.min(text.length, end + SNIPPET_AFTER_LENGTH)
-
-    return {
-      before: `${beforeStart > 0 ? '…' : ''}${text.slice(beforeStart, start)}`,
-      match: match[0],
-      after: `${text.slice(end, afterEnd)}${afterEnd < text.length ? '…' : ''}`,
-    }
-  })
+// Item for Occurrence
+function toOccurrenceItem(item: ExactSearchItem): OccurrenceItem {
+  return {
+    pageNumber: item.pageNumber,
+    occurrenceInPage: item.occurrenceInPage,
+    recordPageUrl: item.recordPageUrl,
+    snippet: toOccurrenceSnippet(item),
+  }
 }
 
-async function fetchAllKeywordPages(recordId: string, query: string) {
-  const pages: RecordKeywordPage[] = []
-  let page = 1
-  let hasNextPage = true
+// The backend already decided what matched; locate the first case-insensitive hit inside its snippet.
+function toOccurrenceSnippet(item: ExactSearchItem): OccurrenceSnippet | undefined {
+  const text = item.snippet.replace(/\s+/g, ' ').trim()
+  const matchedText = item.matchedText.replace(/\s+/g, ' ').trim()
+  if (!matchedText) return undefined
 
-  while (hasNextPage) {
-    const response = await getRecordPagesByKeyword({ recordId, query, page })
-    pages.push(...response.items)
-    hasNextPage = response.meta.hasNextPage
-    page += 1
+  const start = text.toLowerCase().indexOf(matchedText.toLowerCase())
+  if (start === -1) return undefined
+
+  const end = start + matchedText.length
+  const beforeStart = Math.max(0, start - SNIPPET_BEFORE_LENGTH)
+  const afterEnd = Math.min(text.length, end + SNIPPET_AFTER_LENGTH)
+
+  return {
+    before: `${beforeStart > 0 ? '…' : ''}${text.slice(beforeStart, start)}`,
+    match: text.slice(start, end),
+    after: `${text.slice(end, afterEnd)}${afterEnd < text.length ? '…' : ''}`,
   }
-
-  return pages
 }
 
 export default function PageOccurrenceResultSearch({
@@ -92,77 +76,56 @@ export default function PageOccurrenceResultSearch({
   const [isLoadingPages, setIsLoadingPages] = useState(true)
   const [hasPagesError, setHasPagesError] = useState(false)
   const [totalOccurrences, setTotalOccurrences] = useState(0)
-  const [pendingPages, setPendingPages] = useState<PageOccurrenceItem[]>([])
-  const [loadedPages, setLoadedPages] = useState<PageOccurrenceItem[]>([])
-  const [fetchingPageNumber, setFetchingPageNumber] = useState<number | null>(null)
-  const [failedPageNumbers, setFailedPageNumbers] = useState<number[]>([])
-  const isFetching = isLoadingPages || pendingPages.length > failedPageNumbers.length
+  const [occurrences, setOccurrences] = useState<OccurrenceItem[]>([])
+  const [isFetching, setIsFetching] = useState(true)
+  const [hasNextPage, setHasNextPage] = useState(false)
+  const nextPageRef = useRef(2)
+  const isRequestInFlightRef = useRef(false)
+  const isMountedRef = useRef(true)
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     let isCancelled = false
 
     const fetchOccurrences = async () => {
-      let items: PageOccurrenceItem[]
+      isRequestInFlightRef.current = true
 
       try {
-        const keywordPages = await fetchAllKeywordPages(recordId, query)
+        const response = await postExactSearch(query, recordId, 1, EXACT_SEARCH_LIMIT)
         if (isCancelled) return
 
-        items = keywordPages.map((page) => ({
-          pageNumber: page.pageNumber,
-          occurrences: page.occurrences,
-          searchText: query,
-          recordPageUrl: '',
-          snippets: [],
-        }))
-        setTotalOccurrences(items.reduce((sum, item) => sum + item.occurrences, 0))
-        setPendingPages(items)
+        const rows = response.items.map(toOccurrenceItem)
+        setOccurrences(rows)
+        setTotalOccurrences(response.meta.totalItems)
+        setHasNextPage(response.meta.hasNextPage)
+        nextPageRef.current = 2
+
+        const firstRow = rows[0]
+        if (firstRow) {
+          onOccurrenceSelect({
+            recordId,
+            query,
+            occurrence: 1,
+            occurrenceInPage: firstRow.occurrenceInPage,
+            pageNumber: firstRow.pageNumber,
+            pageUrl: firstRow.recordPageUrl,
+          })
+        }
       } catch {
         if (!isCancelled) setHasPagesError(true)
-        return
       } finally {
-        if (!isCancelled) setIsLoadingPages(false)
-      }
-
-      let hasAutoSelected = false
-
-      for (const item of items) {
-        if (isCancelled) return
-        setFetchingPageNumber(item.pageNumber)
-
-        try {
-          const [viewPage] = await getRecordViewPages(recordId, [item.pageNumber])
-          if (isCancelled) return
-          if (!viewPage) throw new Error(`Page ${item.pageNumber} not found`)
-
-          const loadedPage: PageOccurrenceItem = {
-            ...item,
-            recordPageUrl: viewPage.recordPageUrl,
-            snippets: extractSnippets(viewPage.contentEditor, query),
-          }
-          setLoadedPages((previous) => [...previous, loadedPage])
-          setPendingPages((previous) =>
-            previous.filter((pending) => pending.pageNumber !== item.pageNumber)
-          )
-
-          if (!hasAutoSelected && loadedPage.occurrences > 0) {
-            hasAutoSelected = true
-            onOccurrenceSelect({
-              recordId,
-              query,
-              occurrence: 1,
-              occurrenceInPage: 1,
-              pageNumber: loadedPage.pageNumber,
-              pageUrl: loadedPage.recordPageUrl,
-            })
-          }
-        } catch {
-          if (isCancelled) return
-          setFailedPageNumbers((previous) => [...previous, item.pageNumber])
+        isRequestInFlightRef.current = false
+        if (!isCancelled) {
+          setIsFetching(false)
+          setIsLoadingPages(false)
         }
       }
-
-      if (!isCancelled) setFetchingPageNumber(null)
     }
 
     void fetchOccurrences()
@@ -172,24 +135,48 @@ export default function PageOccurrenceResultSearch({
     }
   }, [recordId, query, onOccurrenceSelect])
 
-  // Occurrences are numbered across loaded pages in page order; map back to the owning page.
-  const handleOccurrenceSelect = (occurrence: number) => {
-    let remaining = occurrence
+  // Load the next page when the list is scrolled near the bottom
+  const handleLazyLoad = async () => {
+    if (!hasNextPage || isRequestInFlightRef.current) return
 
-    for (const page of loadedPages) {
-      if (remaining <= page.occurrences) {
-        onOccurrenceSelect({
-          recordId,
-          query,
-          occurrence,
-          occurrenceInPage: remaining,
-          pageNumber: page.pageNumber,
-          pageUrl: page.recordPageUrl,
-        })
-        return
-      }
-      remaining -= page.occurrences
+    isRequestInFlightRef.current = true
+    setIsFetching(true)
+    setHasPagesError(false)
+
+    try {
+      const response = await postExactSearch(
+        query,
+        recordId,
+        nextPageRef.current,
+        EXACT_SEARCH_LIMIT
+      )
+      if (!isMountedRef.current) return
+
+      const rows = response.items.map(toOccurrenceItem)
+      setOccurrences((previous) => [...previous, ...rows])
+      setHasNextPage(response.meta.hasNextPage)
+      nextPageRef.current += 1
+    } catch {
+      if (isMountedRef.current) setHasPagesError(true)
+    } finally {
+      isRequestInFlightRef.current = false
+      if (isMountedRef.current) setIsFetching(false)
     }
+  }
+
+  // Occurrences are numbered from 1 in list order, so the row sits at index occurrence - 1.
+  const handleOccurrenceSelect = (occurrence: number) => {
+    const row = occurrences[occurrence - 1]
+    if (!row) return
+
+    onOccurrenceSelect({
+      recordId,
+      query,
+      occurrence,
+      occurrenceInPage: row.occurrenceInPage,
+      pageNumber: row.pageNumber,
+      pageUrl: row.recordPageUrl,
+    })
   }
 
   return (
@@ -208,20 +195,14 @@ export default function PageOccurrenceResultSearch({
       </div>
 
       <OccurrenceResultList
-        pages={loadedPages}
+        occurrences={occurrences}
         isFetching={isFetching}
         hasError={hasPagesError}
         selectedOccurrence={selectedOccurrence}
         onOccurrenceSelect={handleOccurrenceSelect}
+        searchText={query}
+        onLazyLoad={() => void handleLazyLoad()}
       />
-
-      {pendingPages.length > 0 && (
-        <PageOccurrenceList
-          items={pendingPages}
-          fetchingPageNumber={fetchingPageNumber}
-          failedPageNumbers={failedPageNumbers}
-        />
-      )}
     </div>
   )
 }

@@ -1,6 +1,6 @@
-import { authAxios } from './http'
+import { authAxios, resolveApiUrl } from './http'
 import { getEnv } from '@/config/runtimeEnv'
-import type { CatalogListMeta } from './catalog.svc'
+import { DEFAULT_CATALOG_LIST_META, type CatalogListMeta } from './catalog.svc'
 
 export interface HybridSearchFile {
   path: string
@@ -87,6 +87,50 @@ export const postHybridSearch = async ({
     }
   } catch (error) {
     console.error('Error fetching hybrid search items : ', error)
+    throw error
+  }
+}
+
+// Exact keyword search within one record: one item per occurrence, with its snippet and page URL.
+export interface ExactSearchItem {
+  pageNumber: number
+  occurrenceInPage: number
+  matchedText: string
+  snippet: string
+  recordPageUrl: string
+}
+
+export interface ExactSearchResponse {
+  items: ExactSearchItem[]
+  meta: CatalogListMeta
+}
+
+export const postExactSearch = async (
+  query: string,
+  recordId: string,
+  page: number,
+  limit: number
+): Promise<ExactSearchResponse> => {
+  const url = `${getEnv('VITE_API_BASE_URL')}/search/exact`
+  try {
+    const response = await authAxios.post(url, { query, recordId, page, limit })
+    const payload = response.data?.data ?? response.data ?? {}
+    const items = Array.isArray(payload?.items)
+      ? payload.items.map((item: Partial<ExactSearchItem>) => ({
+          pageNumber: Number(item?.pageNumber ?? 0),
+          recordPageUrl: item?.recordPageUrl ? resolveApiUrl(item.recordPageUrl) : '',
+          snippet: typeof item?.snippet === 'string' ? item.snippet : '',
+          occurrenceInPage: Number(item?.occurrenceInPage ?? 0),
+          matchedText: typeof item?.matchedText === 'string' ? item.matchedText : '',
+        }))
+      : []
+
+    return {
+      items: items,
+      meta: { ...DEFAULT_CATALOG_LIST_META, ...payload?.meta },
+    }
+  } catch (error) {
+    console.error('Error getting exact search:', error)
     throw error
   }
 }

@@ -2,7 +2,6 @@ import { clx } from '@govtechmy/myds-react/utils'
 import { useRef, type UIEvent } from 'react'
 import { useSearchStore } from '@/store/SearchStore'
 import { getHybridSearchItemKey, type HybridSearchItem } from '@/services/search.svc'
-import getRelevanceDotClass from '@/utils/getRelevanceDotClass'
 import { formatISODateString } from '@/utils/formatDate'
 import DocumentMetaTag from './DocumentMetaTag'
 
@@ -83,7 +82,8 @@ export default function HybridResultSearch({ onLazyLoad }: HybridResultSearchPro
                     : 'border-otl-gray-200 bg-bg-white hover:bg-bg-washed'
                 )}
               >
-                <span className="flex items-center gap-1.5 self-end text-body-xs font-semibold text-txt-black-900">
+                {/* Comment out Dot Percentage */}
+                {/* <span className="flex items-center gap-1.5 self-end text-body-xs font-semibold text-txt-black-900">
                   <span
                     className={clx(
                       'size-2 rounded-full',
@@ -93,7 +93,7 @@ export default function HybridResultSearch({ onLazyLoad }: HybridResultSearchPro
                   />
                   <span className="sr-only">Skor relevan</span>
                   {Math.round(record.relevance_score)}%
-                </span>
+                </span> */}
                 {record.snippet && (
                   <p className="line-clamp-3 text-body-xs text-txt-black-700">{record.snippet}</p>
                 )}
