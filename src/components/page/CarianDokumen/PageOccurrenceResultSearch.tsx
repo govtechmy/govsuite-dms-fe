@@ -59,7 +59,7 @@ function toOccurrenceSnippet(item: ExactSearchItem): OccurrenceSnippet | undefin
   const afterEnd = Math.min(text.length, end + SNIPPET_AFTER_LENGTH)
 
   return {
-    before: start > 0 ? '…' : '',
+    before: start > 0 ? '… ' : '',
     match: text.slice(start, end),
     after: `${text.slice(end, afterEnd)}${afterEnd < text.length ? '…' : ''}`,
   }
