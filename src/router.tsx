@@ -26,7 +26,7 @@ import LogAktivitiPage from './pages/LogAktiviti'
 import BantuanPage from './pages/Bantuan'
 import MuatNaikDokumenPage from './pages/MuatNaikDokumen/MuatNaikDokumen'
 import MuatNaikDokumenIDPage from './pages/MuatNaikDokumen/MuatNaikDokumenID/MuatNaikDokumenID'
-import GantiDokumenPage from './pages/GantiDokumen/GantiDokumen'
+import GantiDokumenIDPage from './pages/GantiDokumen/GantiDokumenID'
 
 /**
  * Maps route paths to their required permission keys.
@@ -206,15 +206,20 @@ export default function AppRoutes() {
             {/* /muatnaik-dokumen/:MuatNaikDokumenID */}
             <Route path=":MuatNaikDokumenID" element={<MuatNaikDokumenIDPage />} />
           </Route>
-          {/* /ganti-dokumen/:GantiDokumenID */}
+          {/* /ganti-dokumen routes */}
           <Route
-            path="ganti-dokumen/:GantiDokumenID"
+            path="ganti-dokumen"
             element={
               <ProtectedRoute routeKey="ganti-dokumen">
-                <GantiDokumenPage />
+                <Outlet />
               </ProtectedRoute>
             }
-          />
+          >
+            {/* /ganti-dokumen */}
+            <Route index element={<Navigate to={`/${lang}`} replace />} />
+            {/* /ganti-dokumen/:GantiDokumenID */}
+            <Route path=":GantiDokumenID" element={<GantiDokumenIDPage />} />
+          </Route>
           <Route
             path="carian-kandungan"
             element={
