@@ -117,7 +117,7 @@ export default function RecordResultSearch({ onLazyLoad }: RecordResultSearchPro
                     <DocumentMetaTag
                       fileExtension={record.fileExtension}
                       jenisDokumen={record.documentProfileName}
-                      tarikh={formatISODateString(record.recordDate)}
+                      tarikh={formatISODateString(record.recordDate, 'ms')}
                     />
                   </div>
                   {isSelected && (
