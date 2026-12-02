@@ -54,7 +54,7 @@ const menuItems: Omit<MenuItem, 'roles'>[] = [
     label: 'Katalog Dokumen',
     icon: FolderIcon,
     path: 'katalog-dokumen',
-    activeStates: ['katalog-dokumen'],
+    activeStates: ['katalog-dokumen', 'ganti-dokumen'],
   },
   {
     id: 'muatnaik-dokumen',
