@@ -32,8 +32,7 @@ interface PageOccurrenceResultSearchProps {
   onOccurrenceSelect: (selection: OccurrenceSelection) => void
 }
 
-// Short leading context keeps the matched word visible in a single truncated row.
-const SNIPPET_BEFORE_LENGTH = 15
+// The snippet starts at the matched word so it stays visible in a single truncated row.
 const SNIPPET_AFTER_LENGTH = 40
 const EXACT_SEARCH_LIMIT = 10
 
@@ -57,11 +56,10 @@ function toOccurrenceSnippet(item: ExactSearchItem): OccurrenceSnippet | undefin
   if (start === -1) return undefined
 
   const end = start + matchedText.length
-  const beforeStart = Math.max(0, start - SNIPPET_BEFORE_LENGTH)
   const afterEnd = Math.min(text.length, end + SNIPPET_AFTER_LENGTH)
 
   return {
-    before: `${beforeStart > 0 ? '…' : ''}${text.slice(beforeStart, start)}`,
+    before: start > 0 ? '…' : '',
     match: text.slice(start, end),
     after: `${text.slice(end, afterEnd)}${afterEnd < text.length ? '…' : ''}`,
   }
