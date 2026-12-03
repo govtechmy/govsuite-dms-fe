@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getRecordInfo } from '@/services/getRecordInfo.svc'
 import { Callout, CalloutContent, CalloutTitle } from '@govtechmy/myds-react/callout'
+import GantiDokumenForm from '@/components/page/GantiDokumen/GantiDokumenForm'
+import RightSidePageLayoutWrapper from '@/components/layout/RightSidePageLayout'
+import PratontonRekod from '@/components/page/MuatNaik/PratontonRekod'
 
 interface GantiDokumenData {
   id: string
@@ -37,7 +40,8 @@ interface GantiDokumenData {
 export default function GantiDokumenIDPage() {
   const params = useParams()
   const documentID = params.GantiDokumenID
-  const [documentData, setDocumentData] = useState<GantiDokumenData | null>(null)
+  // TODO: restore `documentData` when wiring the UI to real data (next PR)
+  const [, setDocumentData] = useState<GantiDokumenData | null>(null)
   const [recordError, setRecordError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -97,13 +101,8 @@ export default function GantiDokumenIDPage() {
 
   return (
     <div>
-      {recordError && (
-        <Callout variant="danger">
-          <CalloutTitle>Ralat Memuatkan Dokumen</CalloutTitle>
-          <CalloutContent>{recordError}</CalloutContent>
-        </Callout>
-      )}
-      <h1>Ganti Dokumen Content</h1>
+      {/* Test Data */}
+      {/* <h1>Ganti Dokumen Content</h1>
       <div id="ganti-param">
         <p>Param:</p>
         <p>{JSON.stringify(params)}</p>
@@ -113,6 +112,23 @@ export default function GantiDokumenIDPage() {
       <div id="ganti-data">
         <p>Data:</p>
         <p>{documentData ? JSON.stringify(documentData) : '-'}</p>
+      </div> */}
+
+      <div className="grid lg:grid-cols-[7fr_3fr]">
+        <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:shadow-card lg:pr-6">
+          {recordError && (
+            <Callout variant="danger">
+              <CalloutTitle>Ralat Memuatkan Dokumen</CalloutTitle>
+              <CalloutContent>{recordError}</CalloutContent>
+            </Callout>
+          )}
+          <GantiDokumenForm />
+        </RightSidePageLayoutWrapper>
+        <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:pr-3">
+          <div className="h-full">
+            <PratontonRekod docInfo={null} onSubmit={() => {}} />
+          </div>
+        </RightSidePageLayoutWrapper>
       </div>
     </div>
   )
