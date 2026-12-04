@@ -5,6 +5,14 @@ import { Callout, CalloutContent, CalloutTitle } from '@govtechmy/myds-react/cal
 import GantiDokumenForm from '@/components/page/GantiDokumen/GantiDokumenForm'
 import RightSidePageLayoutWrapper from '@/components/layout/RightSidePageLayout'
 import PratontonRekod from '@/components/page/MuatNaik/PratontonRekod'
+import {
+  getDropdownUnits,
+  getAccessLevels,
+  getProfileDocumentsByUnit,
+  type DropdownUnit,
+  type AccessLevel,
+  type ProfileDocument,
+} from '@/services/dropdown.svc'
 
 interface GantiDokumenData {
   id: string
@@ -43,6 +51,55 @@ export default function GantiDokumenIDPage() {
   // TODO: restore `documentData` when wiring the UI to real data (next PR)
   const [, setDocumentData] = useState<GantiDokumenData | null>(null)
   const [recordError, setRecordError] = useState<string | null>(null)
+  // Dropdown
+  const [dropdownUnit, setDropdownUnit] = useState<DropdownUnit[]>([])
+  const [profileDocument, setProfileDocument] = useState<ProfileDocument[]>([])
+  const [accessLevel, setAccessLevel] = useState<AccessLevel[]>([])
+  // Select Dropdown
+  const [selectedUnit, setSelectedUnit] = useState<string>('')
+  const [selectedProfileDocument, setSelectedProfileDocument] = useState<string>('')
+  const [selectedAccessLevel, setSelectedAccessLevel] = useState<string>('')
+
+  // Dropdown set
+  useEffect(() => {
+    const fetchDropdownUnits = async () => {
+      try {
+        const data = await getDropdownUnits()
+        setDropdownUnit(data)
+      } catch (error) {
+        console.error('Error fetching dropdown units:', error)
+        setDropdownUnit([])
+      }
+    }
+
+    const fetchAccessLevel = async () => {
+      try {
+        const data = await getAccessLevels()
+        setAccessLevel(data)
+      } catch (error) {
+        console.error('Error fetching access level:', error)
+        setAccessLevel([])
+      }
+    }
+
+    fetchDropdownUnits()
+    fetchAccessLevel()
+  }, [documentID])
+
+  useEffect(() => {
+    const fetchProfileDocuments = async () => {
+      if (!selectedUnit) return
+      try {
+        const data = await getProfileDocumentsByUnit(selectedUnit)
+        setProfileDocument(data)
+      } catch (error) {
+        console.error('Error fetching profile document:', error)
+        setProfileDocument([])
+      }
+    }
+
+    fetchProfileDocuments()
+  }, [selectedUnit])
 
   useEffect(() => {
     const loadDocument = async () => {
@@ -122,7 +179,17 @@ export default function GantiDokumenIDPage() {
               <CalloutContent>{recordError}</CalloutContent>
             </Callout>
           )}
-          <GantiDokumenForm />
+          <GantiDokumenForm
+            dropdownUnit={dropdownUnit}
+            profileDocument={profileDocument}
+            accessLevel={accessLevel}
+            selectedUnit={selectedUnit}
+            setSelectedUnit={setSelectedUnit}
+            selectedProfileDocument={selectedProfileDocument}
+            setSelectedProfileDocument={setSelectedProfileDocument}
+            selectedAccessLevel={selectedAccessLevel}
+            setSelectedAccessLevel={setSelectedAccessLevel}
+          />
         </RightSidePageLayoutWrapper>
         <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:pr-3">
           <div className="h-full">

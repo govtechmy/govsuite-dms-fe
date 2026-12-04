@@ -10,23 +10,32 @@ import SelectDropdownUnit from '@/components/page/MuatNaik/SelectDropdownUnit'
 import DropdownWithSearch from '@/components/shared/DropdownWithSearch'
 import SelectDropdownMyds from '@/components/shared/SelectDropdownMyds'
 import UploadDocument from '@/components/shared/UploadDocument'
-import type { AccessLevel, DropdownUnit } from '@/services/dropdown.svc'
+import type { AccessLevel, DropdownUnit, ProfileDocument } from '@/services/dropdown.svc'
 
-const DUMMY_UNITS: DropdownUnit[] = [
-  { code: 'U01', codeName: 'Unit Pentadbiran' },
-  { code: 'U02', codeName: 'Unit Kewangan' },
-  { code: 'U03', codeName: 'Unit Teknologi Maklumat' },
-]
+interface GantiDokumenFormProps {
+  dropdownUnit: DropdownUnit[]
+  profileDocument: ProfileDocument[]
+  accessLevel: AccessLevel[]
+  selectedUnit: string
+  setSelectedUnit: (value: string) => void
+  selectedProfileDocument: string
+  setSelectedProfileDocument: (value: string) => void
+  selectedAccessLevel: string
+  setSelectedAccessLevel: (value: string) => void
+}
 
-const DUMMY_PROFILES = ['Surat Rasmi', 'Minit Mesyuarat', 'Laporan Tahunan']
-
-const DUMMY_ACCESS_LEVELS: AccessLevel[] = [
-  { id: '1', code: 'TERBUKA', codeName: 'Terbuka' },
-  { id: '2', code: 'TERHAD', codeName: 'Terhad' },
-  { id: '3', code: 'SULIT', codeName: 'Sulit' },
-]
-
-export default function GantiDokumenForm() {
+export default function GantiDokumenForm({
+  dropdownUnit,
+  profileDocument,
+  accessLevel,
+  selectedUnit,
+  setSelectedUnit,
+  selectedProfileDocument,
+  setSelectedProfileDocument,
+  selectedAccessLevel,
+  setSelectedAccessLevel,
+}: GantiDokumenFormProps) {
+  const profileDokumenOptions = profileDocument.map((item) => item.documentProfile)
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -51,9 +60,9 @@ export default function GantiDokumenForm() {
             <TooltipContent>Dokumen akan diluluskan oleh Pelulus Unit ini</TooltipContent>
           </Tooltip>
           <SelectDropdownUnit
-            dropdownUnits={DUMMY_UNITS}
-            selectedUnit="U01"
-            onUnitChange={() => {}}
+            dropdownUnits={dropdownUnit}
+            selectedUnit={selectedUnit}
+            onUnitChange={setSelectedUnit}
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -61,10 +70,11 @@ export default function GantiDokumenForm() {
             Profil Dokumen <div className="text-txt-danger">*</div>
           </div>
           <DropdownWithSearch
-            options={DUMMY_PROFILES}
-            value="Surat Rasmi"
-            onValueChange={() => {}}
+            options={profileDokumenOptions}
+            value={selectedProfileDocument}
+            onValueChange={setSelectedProfileDocument}
             className="w-full font-normal"
+            disabled={!selectedUnit}
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -83,9 +93,9 @@ export default function GantiDokumenForm() {
             Tahap Keselamatan <div className="text-txt-danger">*</div>
           </div>
           <SelectDropdownMyds
-            accessLevel={DUMMY_ACCESS_LEVELS}
-            selectedAccessLevel="Terhad"
-            setSelectedAccessLevel={() => {}}
+            accessLevel={accessLevel}
+            selectedAccessLevel={selectedAccessLevel}
+            setSelectedAccessLevel={setSelectedAccessLevel}
           />
         </div>
         <div className="flex flex-col gap-1.5">
