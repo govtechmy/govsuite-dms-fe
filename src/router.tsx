@@ -26,6 +26,7 @@ import LogAktivitiPage from './pages/LogAktiviti'
 import BantuanPage from './pages/Bantuan'
 import MuatNaikDokumenPage from './pages/MuatNaikDokumen/MuatNaikDokumen'
 import MuatNaikDokumenIDPage from './pages/MuatNaikDokumen/MuatNaikDokumenID/MuatNaikDokumenID'
+import GantiDokumenIDPage from './pages/GantiDokumen/GantiDokumenID'
 
 /**
  * Maps route paths to their required permission keys.
@@ -35,6 +36,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   home: 'paparan-utama',
   'katalog-dokumen': 'katalog-dokumen',
   'muatnaik-dokumen': 'muatnaik-dokumen',
+  'ganti-dokumen': 'ganti-dokumen',
   'carian-dokumen': 'carian-dokumen',
   kegemaran: 'kegemaran',
   'pengurusan-dokumen': 'pengurusan-dokumen',
@@ -199,10 +201,24 @@ export default function AppRoutes() {
               </ProtectedRoute>
             }
           >
-            {/* /katalog-dokumen */}
+            {/* /muatnaik-dokumen */}
             <Route index element={<MuatNaikDokumenPage />} />
-            {/* /katalog-dokumen/:DokumenID */}
+            {/* /muatnaik-dokumen/:MuatNaikDokumenID */}
             <Route path=":MuatNaikDokumenID" element={<MuatNaikDokumenIDPage />} />
+          </Route>
+          {/* /ganti-dokumen routes */}
+          <Route
+            path="ganti-dokumen"
+            element={
+              <ProtectedRoute routeKey="ganti-dokumen">
+                <Outlet />
+              </ProtectedRoute>
+            }
+          >
+            {/* /ganti-dokumen */}
+            <Route index element={<Navigate to={`/${lang}`} replace />} />
+            {/* /ganti-dokumen/:GantiDokumenID */}
+            <Route path=":GantiDokumenID" element={<GantiDokumenIDPage />} />
           </Route>
           <Route
             path="carian-kandungan"

@@ -5,51 +5,50 @@ export interface FormattedDateParts {
   year: string
 }
 
+const SHORT_MONTH_NAMES: Record<'en' | 'ms', readonly string[]> = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  ms: ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogos', 'Sep', 'Okt', 'Nov', 'Dis'],
+}
+
+const SHORT_WEEKDAY_NAMES: Record<'en' | 'ms', readonly string[]> = {
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  ms: ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'],
+}
+
 /**
  * Converts an ISO date string to date components (weekday, day, month, year).
  * @param dateString - ISO date string or any date parseable by Date constructor
- * @param lang - Locale-aware language: 'en' -> 'en-GB', 'ms' -> 'ms-MY'. Defaults to 'en'.
- * @returns Named date parts, not a positional array, since part ordering differs between locales
+ * @param lang - Language of the weekday and month names: 'en' or 'ms'. Defaults to 'en'.
+ * @returns Named date parts, not a positional array, so callers can lay them out freely
  */
 export const formatISODate = (dateString: string, lang: 'en' | 'ms' = 'en'): FormattedDateParts => {
   const date = dateString ? new Date(dateString) : new Date()
-  const locale = lang === 'ms' ? 'ms-MY' : 'en-GB'
-  const parts = new Intl.DateTimeFormat(locale, {
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).formatToParts(date)
-
-  const month = parts.find((part) => part.type === 'month')?.value ?? ''
-
-  // just for OGOS we chaange it to OGOS, not OGO
-  const normalizedMonth = lang === 'ms' && month === 'Ogo' ? 'Ogos' : month
 
   return {
-    weekday: parts.find((part) => part.type === 'weekday')?.value ?? '',
-    day: parts.find((part) => part.type === 'day')?.value ?? '',
-    month: normalizedMonth,
-    year: parts.find((part) => part.type === 'year')?.value ?? '',
+    weekday: SHORT_WEEKDAY_NAMES[lang][date.getDay()],
+    day: String(date.getDate()).padStart(2, '0'),
+    month: SHORT_MONTH_NAMES[lang][date.getMonth()],
+    year: String(date.getFullYear()),
   }
 }
 
 /**
  * Converts an ISO date string to a readable date string (DD Mon YYYY).
  * Returns an empty string when the input cannot be parsed.
+ * @param lang - Language of the month name: 'en' (e.g. Aug) or 'ms' (e.g. Ogos). Defaults to 'en'.
  */
-export const formatISODateString = (dateString: string): string => {
+export const formatISODateString = (dateString: string, lang: 'en' | 'ms' = 'en'): string => {
   const date = new Date(dateString)
 
   if (Number.isNaN(date.getTime())) {
     return ''
   }
 
-  return date.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
+  const day = String(date.getDate()).padStart(2, '0')
+  const month = SHORT_MONTH_NAMES[lang][date.getMonth()]
+  const year = date.getFullYear()
+
+  return `${day} ${month} ${year}`
 }
 
 /**

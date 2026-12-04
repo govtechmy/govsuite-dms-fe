@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { getRecordInfo } from '@/services/getRecordInfo.svc'
+import { Callout, CalloutContent, CalloutTitle } from '@govtechmy/myds-react/callout'
+
+interface GantiDokumenData {
+  id: string
+  unit: string
+  folderId: string
+  definitionGroupId: string
+  recordConfigId: string
+  recordConfig: string
+  workflowCode: string
+  allowedFormat: string[]
+  retentionPeriod: string
+  metadataField: string[]
+  metadata: Record<string, string>
+  title: string
+  recordId: string
+  fileName: string
+  filePath: string
+  fileType: string
+  fileExtension: string
+  fileSize: number
+  recordDescription: string
+  recordDate: string
+  unitId: string
+  year: number
+  accessLevel: string
+  isLatest: boolean
+  status: string
+  version: string
+  documentProfileCode: string
+  documentProfileName: string
+}
+
+export default function GantiDokumenIDPage() {
+  const params = useParams()
+  const documentID = params.GantiDokumenID
+  const [documentData, setDocumentData] = useState<GantiDokumenData | null>(null)
+  const [recordError, setRecordError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const loadDocument = async () => {
+      setDocumentData(null)
+      setRecordError(null)
+      if (!documentID) {
+        return setRecordError('Tiada Dokumen ID')
+      }
+
+      try {
+        const result = await getRecordInfo(documentID)
+        if (!result.data) {
+          return setRecordError('Data tidak ditemui')
+        }
+
+        const mappedData: GantiDokumenData = {
+          id: result.data.id ?? '',
+          unit: result.data.unit ?? '',
+          folderId: result.data.folderId ?? '',
+          definitionGroupId: result.data.definitionGroupId ?? '',
+          recordConfigId: result.data.recordConfigId ?? '',
+          recordConfig: result.data.recordConfig ?? '',
+          workflowCode: result.data.workflowCode ?? '',
+          allowedFormat: result.data.allowedFormat ?? [],
+          retentionPeriod: result.data.retentionPeriod ?? '',
+          metadataField: result.data.metadataField ?? [],
+          metadata: result.data.metadata ?? {},
+          title: result.data.title ?? '',
+          recordId: result.data.recordId ?? '',
+          fileName: result.data.fileName ?? '',
+          filePath: result.data.filePath ?? '',
+          fileType: result.data.fileType ?? '',
+          fileExtension: result.data.fileExtension ?? '',
+          fileSize: result.data.fileSize ?? 0,
+          recordDescription: result.data.recordDescription ?? '',
+          recordDate: result.data.recordDate ?? '',
+          unitId: result.data.unitId ?? '',
+          year: result.data.year ?? 0,
+          accessLevel: result.data.accessLevel ?? '',
+          isLatest: result.data.isLatest ?? false,
+          status: result.data.status ?? '',
+          version: result.data.version ?? '',
+          documentProfileCode: result.data.documentProfileCode ?? '',
+          documentProfileName: result.data.documentProfileName ?? '',
+        }
+
+        setDocumentData(mappedData)
+      } catch (error) {
+        console.error('Error fetching documents:', error)
+        setRecordError('Gagal memuatkan maklumat')
+      }
+    }
+
+    loadDocument()
+  }, [documentID])
+
+  return (
+    <div>
+      {recordError && (
+        <Callout variant="danger">
+          <CalloutTitle>Ralat Memuatkan Dokumen</CalloutTitle>
+          <CalloutContent>{recordError}</CalloutContent>
+        </Callout>
+      )}
+      <h1>Ganti Dokumen Content</h1>
+      <div id="ganti-param">
+        <p>Param:</p>
+        <p>{JSON.stringify(params)}</p>
+        <p>{documentID}</p>
+        <br />
+      </div>
+      <div id="ganti-data">
+        <p>Data:</p>
+        <p>{documentData ? JSON.stringify(documentData) : '-'}</p>
+      </div>
+    </div>
+  )
+}

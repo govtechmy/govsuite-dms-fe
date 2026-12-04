@@ -47,7 +47,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ],
   PENGURUS_REKOD: ['paparan-utama', 'katalog-dokumen', 'kegemaran', 'pengurusan-profil', 'bantuan'],
   JURU_AUDIT: ['paparan-utama', 'pengurusan-profil', 'log-aktiviti', 'bantuan'],
-  ADMIN: ['paparan-utama', 'pengurusan-pengguna', 'pengurusan-profil', 'bantuan'],
+  ADMIN: ['paparan-utama', 'pengurusan-pengguna', 'pengurusan-profil', 'bantuan', 'ganti-dokumen'],
   PUBLIC: ['bantuan'],
 }
 

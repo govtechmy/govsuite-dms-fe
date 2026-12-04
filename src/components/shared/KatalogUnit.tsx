@@ -161,7 +161,7 @@ export default function KatalogUnit({ units, configStatus }: KatalogUnitProps) {
                         {item.documentProfileName}
                       </h3>
                       <p className="mt-1 text-body-sm text-txt-black-500">
-                        Kemaskini terakhir {formatISODateString(item.updatedAt)}
+                        Kemaskini terakhir {formatISODateString(item.updatedAt, 'ms')}
                       </p>
                       <div className="mt-4 flex gap-2">
                         <Tag

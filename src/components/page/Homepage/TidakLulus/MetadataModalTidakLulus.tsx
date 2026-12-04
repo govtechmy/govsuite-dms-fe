@@ -129,7 +129,7 @@ export default function MetadataModalTidakLulus({
                     <SummaryListTerm className="font-medium">Tarikh Muat Naik</SummaryListTerm>
                     <SummaryListDetail>
                       {selectedDocument?.recordDate
-                        ? formatISODateString(selectedDocument.recordDate)
+                        ? formatISODateString(selectedDocument.recordDate, 'ms')
                         : 'Tiada Info'}
                     </SummaryListDetail>
                     <SummaryListAction></SummaryListAction>

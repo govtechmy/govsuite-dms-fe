@@ -103,7 +103,7 @@ export default function HybridResultSearch({ onLazyLoad }: HybridResultSearchPro
                 <DocumentMetaTag
                   fileExtension={record.file?.extension ?? ''}
                   jenisDokumen={record.documentProfileName}
-                  tarikh={formatISODateString(record.recordDate)}
+                  tarikh={formatISODateString(record.recordDate, 'ms')}
                   mukaSurat={record.page_number}
                 />
               </button>
