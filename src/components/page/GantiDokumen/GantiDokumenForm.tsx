@@ -12,7 +12,39 @@ import SelectDropdownMyds from '@/components/shared/SelectDropdownMyds'
 import UploadDocument from '@/components/shared/UploadDocument'
 import type { AccessLevel, DropdownUnit, ProfileDocument } from '@/services/dropdown.svc'
 
+export interface GantiDokumenData {
+  id: string
+  unit: string
+  folderId: string
+  definitionGroupId: string
+  recordConfigId: string
+  recordConfig: string
+  workflowCode: string
+  allowedFormat: string[]
+  retentionPeriod: string
+  metadataField: string[]
+  metadata: Record<string, string>
+  title: string
+  recordId: string
+  fileName: string
+  filePath: string
+  fileType: string
+  fileExtension: string
+  fileSize: number
+  recordDescription: string
+  recordDate: string
+  unitId: string
+  year: number
+  accessLevel: string
+  isLatest: boolean
+  status: string
+  version: string
+  documentProfileCode: string
+  documentProfileName: string
+}
+
 interface GantiDokumenFormProps {
+  gantiDokumenData: GantiDokumenData | null
   dropdownUnit: DropdownUnit[]
   profileDocument: ProfileDocument[]
   accessLevel: AccessLevel[]
@@ -22,9 +54,12 @@ interface GantiDokumenFormProps {
   setSelectedProfileDocument: (value: string) => void
   selectedAccessLevel: string
   setSelectedAccessLevel: (value: string) => void
+  selectedRecordDate: Date | undefined
+  setSelectedRecordDate: (value: Date) => void
 }
 
 export default function GantiDokumenForm({
+  gantiDokumenData,
   dropdownUnit,
   profileDocument,
   accessLevel,
@@ -34,6 +69,8 @@ export default function GantiDokumenForm({
   setSelectedProfileDocument,
   selectedAccessLevel,
   setSelectedAccessLevel,
+  selectedRecordDate,
+  setSelectedRecordDate,
 }: GantiDokumenFormProps) {
   const profileDokumenOptions = profileDocument.map((item) => item.documentProfile)
   return (
@@ -85,7 +122,8 @@ export default function GantiDokumenForm({
             locale="ms"
             formatStr="dd MMMM yyy"
             placeholder="Pilih Tarikh"
-            defaultValue={new Date()}
+            value={selectedRecordDate}
+            onValueChange={setSelectedRecordDate}
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -100,11 +138,11 @@ export default function GantiDokumenForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <div>Ringkasan (Pilihan)</div>
-          <TextArea defaultValue="Surat makluman berkenaan pelaksanaan sistem pengurusan dokumen." />
+          <TextArea value={gantiDokumenData?.recordDescription ?? ''} />
         </div>
         <div className="flex flex-col gap-1.5">
           <div>Tempoh Simpanan</div>
-          <Input disabled readOnly value="7 Tahun" />
+          <Input disabled readOnly value={gantiDokumenData?.retentionPeriod ?? ''} />
         </div>
       </div>
       <UploadDocument
@@ -120,12 +158,12 @@ export default function GantiDokumenForm({
           <div className="flex">
             Tajuk <div className="text-txt-danger">*</div>
           </div>
-          <Input type="text" defaultValue="Surat Makluman Pelaksanaan Sistem" />
+          <Input type="text" value={gantiDokumenData?.title ?? ''} />
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
         <div>Versi</div>
-        <Input disabled readOnly value="Versi : 1.0" />
+        <Input disabled readOnly value={gantiDokumenData?.version ?? ''} />
       </div>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="primary-outline">Simpan Draf</Button>

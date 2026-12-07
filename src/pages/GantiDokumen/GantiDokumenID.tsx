@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getRecordInfo } from '@/services/getRecordInfo.svc'
 import { Callout, CalloutContent, CalloutTitle } from '@govtechmy/myds-react/callout'
-import GantiDokumenForm from '@/components/page/GantiDokumen/GantiDokumenForm'
+import GantiDokumenForm, {
+  type GantiDokumenData,
+} from '@/components/page/GantiDokumen/GantiDokumenForm'
 import RightSidePageLayoutWrapper from '@/components/layout/RightSidePageLayout'
 import PratontonRekod from '@/components/page/MuatNaik/PratontonRekod'
 import {
@@ -13,43 +15,12 @@ import {
   type AccessLevel,
   type ProfileDocument,
 } from '@/services/dropdown.svc'
-
-interface GantiDokumenData {
-  id: string
-  unit: string
-  folderId: string
-  definitionGroupId: string
-  recordConfigId: string
-  recordConfig: string
-  workflowCode: string
-  allowedFormat: string[]
-  retentionPeriod: string
-  metadataField: string[]
-  metadata: Record<string, string>
-  title: string
-  recordId: string
-  fileName: string
-  filePath: string
-  fileType: string
-  fileExtension: string
-  fileSize: number
-  recordDescription: string
-  recordDate: string
-  unitId: string
-  year: number
-  accessLevel: string
-  isLatest: boolean
-  status: string
-  version: string
-  documentProfileCode: string
-  documentProfileName: string
-}
+import { parseDateValue } from '@/utils/formatDate'
 
 export default function GantiDokumenIDPage() {
   const params = useParams()
   const documentID = params.GantiDokumenID
-  // TODO: restore `documentData` when wiring the UI to real data (next PR)
-  const [, setDocumentData] = useState<GantiDokumenData | null>(null)
+  const [documentData, setDocumentData] = useState<GantiDokumenData | null>(null)
   const [recordError, setRecordError] = useState<string | null>(null)
   // Dropdown
   const [dropdownUnit, setDropdownUnit] = useState<DropdownUnit[]>([])
@@ -59,6 +30,8 @@ export default function GantiDokumenIDPage() {
   const [selectedUnit, setSelectedUnit] = useState<string>('')
   const [selectedProfileDocument, setSelectedProfileDocument] = useState<string>('')
   const [selectedAccessLevel, setSelectedAccessLevel] = useState<string>('')
+  // Form Input
+  const [selectedRecordDate, setSelectedRecordDate] = useState<Date | undefined>(undefined)
 
   // Dropdown set
   useEffect(() => {
@@ -86,6 +59,7 @@ export default function GantiDokumenIDPage() {
     fetchAccessLevel()
   }, [documentID])
 
+  // Dropdown Profile Document based on unit selected
   useEffect(() => {
     const fetchProfileDocuments = async () => {
       if (!selectedUnit) return
@@ -101,6 +75,7 @@ export default function GantiDokumenIDPage() {
     fetchProfileDocuments()
   }, [selectedUnit])
 
+  // Fetch Data
   useEffect(() => {
     const loadDocument = async () => {
       setDocumentData(null)
@@ -146,6 +121,8 @@ export default function GantiDokumenIDPage() {
           documentProfileName: result.data.documentProfileName ?? '',
         }
 
+        // Setter Document
+        setSelectedRecordDate(parseDateValue(mappedData?.recordDate.slice(0, 10)))
         setDocumentData(mappedData)
       } catch (error) {
         console.error('Error fetching documents:', error)
@@ -155,6 +132,31 @@ export default function GantiDokumenIDPage() {
 
     loadDocument()
   }, [documentID])
+
+  // Select unit
+  useEffect(() => {
+    if (!documentData || dropdownUnit.length === 0) return
+
+    setSelectedUnit(documentData.unitId ?? '')
+  }, [documentData, dropdownUnit])
+
+  // Select profile document
+  useEffect(() => {
+    if (!documentData || profileDocument.length === 0) return
+
+    const matchedProfileDocument = profileDocument.find(
+      (item) => item.documentProfileCode === documentData.documentProfileCode
+    )
+    setSelectedProfileDocument(matchedProfileDocument?.documentProfile ?? '')
+  }, [documentData, profileDocument])
+
+  // Select Access Level
+  useEffect(() => {
+    if (!documentData || accessLevel.length === 0) return
+
+    const matchedAccessLevel = accessLevel.find((item) => item.code === documentData.accessLevel)
+    setSelectedAccessLevel(matchedAccessLevel?.codeName ?? '')
+  }, [documentData, accessLevel])
 
   return (
     <div>
@@ -180,6 +182,7 @@ export default function GantiDokumenIDPage() {
             </Callout>
           )}
           <GantiDokumenForm
+            gantiDokumenData={documentData}
             dropdownUnit={dropdownUnit}
             profileDocument={profileDocument}
             accessLevel={accessLevel}
@@ -189,6 +192,8 @@ export default function GantiDokumenIDPage() {
             setSelectedProfileDocument={setSelectedProfileDocument}
             selectedAccessLevel={selectedAccessLevel}
             setSelectedAccessLevel={setSelectedAccessLevel}
+            selectedRecordDate={selectedRecordDate}
+            setSelectedRecordDate={setSelectedRecordDate}
           />
         </RightSidePageLayoutWrapper>
         <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:pr-3">
