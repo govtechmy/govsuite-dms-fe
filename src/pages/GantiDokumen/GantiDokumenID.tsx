@@ -15,6 +15,7 @@ import {
   type AccessLevel,
   type ProfileDocument,
 } from '@/services/dropdown.svc'
+import { getProfileDocumentConfig, type MetadataField } from '@/services/upload.svc'
 import { parseDateValue } from '@/utils/formatDate'
 
 export default function GantiDokumenIDPage() {
@@ -22,6 +23,9 @@ export default function GantiDokumenIDPage() {
   const documentID = params.GantiDokumenID
   const [documentData, setDocumentData] = useState<GantiDokumenData | null>(null)
   const [recordError, setRecordError] = useState<string | null>(null)
+  // Metadata
+  const [metaDataRequired, setMetaDataRequired] = useState<MetadataField[]>([])
+  const [metaDataAdditional, setMetaDataAdditional] = useState<MetadataField[]>([])
   // Dropdown
   const [dropdownUnit, setDropdownUnit] = useState<DropdownUnit[]>([])
   const [profileDocument, setProfileDocument] = useState<ProfileDocument[]>([])
@@ -57,7 +61,7 @@ export default function GantiDokumenIDPage() {
 
     fetchDropdownUnits()
     fetchAccessLevel()
-  }, [documentID])
+  }, [])
 
   // Dropdown Profile Document based on unit selected
   useEffect(() => {
@@ -133,6 +137,33 @@ export default function GantiDokumenIDPage() {
     loadDocument()
   }, [documentID])
 
+  // Metadata
+  useEffect(() => {
+    const matchedProfile = profileDocument.find(
+      (item) => item.documentProfile === selectedProfileDocument
+    )
+    const profileId = matchedProfile?.id
+
+    if (!profileId) {
+      setMetaDataRequired([])
+      setMetaDataAdditional([])
+      return
+    }
+
+    const fetchProfilDocumentConfig = async () => {
+      try {
+        const data = await getProfileDocumentConfig(profileId)
+        setMetaDataRequired(data?.requiredMetadata ?? [])
+        setMetaDataAdditional(data?.additionalMetadata ?? [])
+      } catch (error) {
+        console.error('Error fetching profile document config:', error)
+        setMetaDataRequired([])
+        setMetaDataAdditional([])
+      }
+    }
+    fetchProfilDocumentConfig()
+  }, [selectedProfileDocument, profileDocument])
+
   // Select unit
   useEffect(() => {
     if (!documentData || dropdownUnit.length === 0) return
@@ -154,7 +185,9 @@ export default function GantiDokumenIDPage() {
   useEffect(() => {
     if (!documentData || accessLevel.length === 0) return
 
-    const matchedAccessLevel = accessLevel.find((item) => item.code === documentData.accessLevel)
+    const matchedAccessLevel = accessLevel.find(
+      (item) => item.code === documentData.accessLevel?.toUpperCase()
+    )
     setSelectedAccessLevel(matchedAccessLevel?.codeName ?? '')
   }, [documentData, accessLevel])
 
@@ -183,6 +216,8 @@ export default function GantiDokumenIDPage() {
           )}
           <GantiDokumenForm
             gantiDokumenData={documentData}
+            metaDataRequired={metaDataRequired}
+            metaDataAdditional={metaDataAdditional}
             dropdownUnit={dropdownUnit}
             profileDocument={profileDocument}
             accessLevel={accessLevel}

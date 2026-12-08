@@ -1,3 +1,6 @@
+import { useEffect, useMemo } from 'react'
+import { Controller, useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@govtechmy/myds-react/button'
 import { ReloadIcon } from '@govtechmy/myds-react/icon'
 import { Input } from '@govtechmy/myds-react/input'
@@ -11,6 +14,13 @@ import DropdownWithSearch from '@/components/shared/DropdownWithSearch'
 import SelectDropdownMyds from '@/components/shared/SelectDropdownMyds'
 import UploadDocument from '@/components/shared/UploadDocument'
 import type { AccessLevel, DropdownUnit, ProfileDocument } from '@/services/dropdown.svc'
+import type { MetadataField } from '@/services/upload.svc'
+import {
+  createUploadFormSchema,
+  buildMetadataDefaultValues,
+  type UploadFormValues,
+} from '@/schemas/uploadFormSchema'
+import { formatDateValue, parseDateValue } from '@/utils/formatDate'
 
 export interface GantiDokumenData {
   id: string
@@ -45,6 +55,8 @@ export interface GantiDokumenData {
 
 interface GantiDokumenFormProps {
   gantiDokumenData: GantiDokumenData | null
+  metaDataRequired: MetadataField[]
+  metaDataAdditional: MetadataField[]
   dropdownUnit: DropdownUnit[]
   profileDocument: ProfileDocument[]
   accessLevel: AccessLevel[]
@@ -60,6 +72,8 @@ interface GantiDokumenFormProps {
 
 export default function GantiDokumenForm({
   gantiDokumenData,
+  metaDataRequired,
+  metaDataAdditional,
   dropdownUnit,
   profileDocument,
   accessLevel,
@@ -73,6 +87,66 @@ export default function GantiDokumenForm({
   setSelectedRecordDate,
 }: GantiDokumenFormProps) {
   const profileDokumenOptions = profileDocument.map((item) => item.documentProfile)
+  // Metadata
+  const uploadFormSchema = useMemo(
+    () =>
+      createUploadFormSchema({
+        requiredFields: metaDataRequired,
+        additionalFields: metaDataAdditional,
+        enforceRequired: true,
+        hasTitleFallback: false,
+      }),
+    [metaDataRequired, metaDataAdditional]
+  )
+  const form = useForm<UploadFormValues>({
+    resolver: zodResolver(uploadFormSchema),
+    mode: 'onChange',
+    defaultValues: {
+      selectedAccessLevel: selectedAccessLevel,
+      ringkasan: gantiDokumenData?.recordDescription ?? '',
+      savedRecordDate: '',
+      requiredMetadataValues: buildMetadataDefaultValues(
+        metaDataRequired,
+        gantiDokumenData?.metadata ?? {}
+      ),
+      additionalMetadataValues: buildMetadataDefaultValues(
+        metaDataAdditional,
+        gantiDokumenData?.metadata ?? {}
+      ),
+    },
+  })
+
+  // Fill form when record or metadata fields load
+  useEffect(() => {
+    form.reset({
+      selectedAccessLevel: form.getValues('selectedAccessLevel'),
+      ringkasan: gantiDokumenData?.recordDescription ?? '',
+      savedRecordDate: form.getValues('savedRecordDate'),
+      requiredMetadataValues: buildMetadataDefaultValues(
+        metaDataRequired,
+        gantiDokumenData?.metadata ?? {}
+      ),
+      additionalMetadataValues: buildMetadataDefaultValues(
+        metaDataAdditional,
+        gantiDokumenData?.metadata ?? {}
+      ),
+    })
+  }, [gantiDokumenData, metaDataRequired, metaDataAdditional, form])
+
+  // Sync access level
+  useEffect(() => {
+    form.setValue('selectedAccessLevel', selectedAccessLevel, { shouldValidate: true })
+  }, [selectedAccessLevel, form])
+
+  // Sync record date (schema needs YYYY-MM-DD string)
+  useEffect(() => {
+    const dateValue = selectedRecordDate ? formatDateValue(selectedRecordDate) : ''
+    form.setValue('savedRecordDate', dateValue, { shouldValidate: true })
+  }, [selectedRecordDate, form])
+  // Metadata Error
+  const requiredMetadataErrors = form.formState.errors.requiredMetadataValues
+  const additionalMetadataErrors = form.formState.errors.additionalMetadataValues
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -139,7 +213,16 @@ export default function GantiDokumenForm({
           </div>
           <div className="flex flex-col gap-1.5">
             <div>Ringkasan (Pilihan)</div>
-            <TextArea value={gantiDokumenData?.recordDescription ?? ''} />
+            <Controller
+              name="ringkasan"
+              control={form.control}
+              render={(controllerProps) => (
+                <TextArea
+                  value={controllerProps.field.value ?? ''}
+                  onChange={(event) => controllerProps.field.onChange(event.target.value)}
+                />
+              )}
+            />
           </div>
           <UploadDocument
             handleFileUploadChange={() => {}}
@@ -154,24 +237,90 @@ export default function GantiDokumenForm({
           <div className="text-body-md font-semibold font-body text-txt-black-900">
             Dublin Core (Metadata)
           </div>
-          <div className="flex flex-col gap-1.5">
-            <div className="flex">
-              Tajuk <div className="text-txt-danger">*</div>
+          {/* Dynamic Metadata required */}
+          {metaDataRequired.map((field) => (
+            <div className="flex flex-col gap-1.5" key={field.key}>
+              <div className="flex">
+                {field.title} {field.required && <div className="text-txt-danger">*</div>}
+              </div>
+              <Controller
+                name={`requiredMetadataValues.${field.key}` as const}
+                control={form.control}
+                render={({ field: metadataField }) => {
+                  return field.type === 'date' ? (
+                    <DatePicker
+                      locale="ms"
+                      formatStr="dd MMMM yyy"
+                      placeholder="Pilih Tarikh"
+                      value={parseDateValue(metadataField.value || '')}
+                      onValueChange={(date) => {
+                        const nextValue = date ? formatDateValue(date) : ''
+                        metadataField.onChange(nextValue)
+                      }}
+                    />
+                  ) : (
+                    <Input
+                      type="text"
+                      value={metadataField.value || ''}
+                      onChange={(event) => {
+                        metadataField.onChange(event.target.value)
+                      }}
+                    />
+                  )
+                }}
+              />
+              {requiredMetadataErrors?.[field.key]?.message && (
+                <div className="text-body-sm text-danger-700">
+                  {requiredMetadataErrors?.[field.key]?.message}
+                </div>
+              )}
             </div>
-            <Input type="text" value={gantiDokumenData?.title ?? ''} />
-          </div>
+          ))}
         </div>
         {/* Additional Metadata */}
         <div className="flex flex-col gap-3">
           <div className="text-body-md font-semibold font-body text-txt-black-900">
             Metadata Tambahan (Repositori)
           </div>
-          <div className="flex flex-col gap-1.5">
-            <div className="flex">
-              Tajuk <div className="text-txt-danger">*</div>
+          {/* Dynamic Metadata additional */}
+          {metaDataAdditional.map((field) => (
+            <div className="flex flex-col gap-1.5" key={field.key}>
+              <div className="flex">
+                {field.title} {field.required && <div className="text-txt-danger">*</div>}
+              </div>
+              <Controller
+                name={`additionalMetadataValues.${field.key}` as const}
+                control={form.control}
+                render={({ field: metadataField }) => {
+                  return field.type === 'date' ? (
+                    <DatePicker
+                      locale="ms"
+                      formatStr="dd MMMM yyy"
+                      placeholder="Pilih Tarikh"
+                      value={parseDateValue(metadataField.value || '')}
+                      onValueChange={(date) => {
+                        const nextValue = date ? formatDateValue(date) : ''
+                        metadataField.onChange(nextValue)
+                      }}
+                    />
+                  ) : (
+                    <Input
+                      type="text"
+                      value={metadataField.value || ''}
+                      onChange={(event) => {
+                        metadataField.onChange(event.target.value)
+                      }}
+                    />
+                  )
+                }}
+              />
+              {additionalMetadataErrors?.[field.key]?.message && (
+                <div className="text-body-sm text-danger-700">
+                  {additionalMetadataErrors?.[field.key]?.message}
+                </div>
+              )}
             </div>
-            <Input type="text" value={gantiDokumenData?.title ?? ''} />
-          </div>
+          ))}
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
