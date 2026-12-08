@@ -214,7 +214,7 @@ const select_trigger_cva = cva(
   [
     'group inline-flex w-fit select-none items-center justify-between gap-1.5 outline-none rounded-md text-txt-black-900',
     'focus:ring focus:ring-fr-primary',
-    'disabled:bg-bg-white-disabled disabled:text-txt-black-disabled disabled:border-transparent disabled:cursor-not-allowed',
+    'disabled:bg-bg-washed disabled:text-txt-black-disabled disabled:cursor-not-allowed',
   ],
   {
     variants: {

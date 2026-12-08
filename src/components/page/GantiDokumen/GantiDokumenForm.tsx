@@ -21,6 +21,7 @@ import {
   type UploadFormValues,
 } from '@/schemas/uploadFormSchema'
 import { formatDateValue, parseDateValue } from '@/utils/formatDate'
+import { normalizeMetadataKey } from '@/utils/normalizeMetadataKey'
 
 export interface GantiDokumenData {
   id: string
@@ -175,6 +176,7 @@ export default function GantiDokumenForm({
               dropdownUnits={dropdownUnit}
               selectedUnit={selectedUnit}
               onUnitChange={setSelectedUnit}
+              disabled
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -186,7 +188,7 @@ export default function GantiDokumenForm({
               value={selectedProfileDocument}
               onValueChange={setSelectedProfileDocument}
               className="w-full font-normal"
-              disabled={!selectedUnit}
+              disabled
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -209,6 +211,7 @@ export default function GantiDokumenForm({
               accessLevel={accessLevel}
               selectedAccessLevel={selectedAccessLevel}
               setSelectedAccessLevel={setSelectedAccessLevel}
+              disabled
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -220,6 +223,8 @@ export default function GantiDokumenForm({
                 <TextArea
                   value={controllerProps.field.value ?? ''}
                   onChange={(event) => controllerProps.field.onChange(event.target.value)}
+                  disabled
+                  readOnly
                 />
               )}
             />
@@ -247,6 +252,8 @@ export default function GantiDokumenForm({
                 name={`requiredMetadataValues.${field.key}` as const}
                 control={form.control}
                 render={({ field: metadataField }) => {
+                  // Variable to disabled creator name input
+                  const isCreatorField = normalizeMetadataKey(field.key) === 'NAMA_PEWUJUD'
                   return field.type === 'date' ? (
                     <DatePicker
                       locale="ms"
@@ -265,6 +272,8 @@ export default function GantiDokumenForm({
                       onChange={(event) => {
                         metadataField.onChange(event.target.value)
                       }}
+                      disabled={isCreatorField}
+                      readOnly={isCreatorField}
                     />
                   )
                 }}
@@ -322,14 +331,10 @@ export default function GantiDokumenForm({
             </div>
           ))}
         </div>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <div>Tempoh Simpanan</div>
-        <Input disabled readOnly value={gantiDokumenData?.retentionPeriod ?? ''} />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <div>Versi</div>
-        <Input disabled readOnly value={gantiDokumenData?.version ?? ''} />
+        <div className="flex flex-col gap-1.5">
+          <div>Versi</div>
+          <Input disabled readOnly value={gantiDokumenData?.version ?? ''} />
+        </div>
       </div>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="primary-outline">Simpan Draf</Button>
