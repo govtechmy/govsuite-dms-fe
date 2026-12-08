@@ -8,7 +8,6 @@ import { DatePicker } from '@govtechmy/myds-react/date-picker'
 import { TextArea } from '@govtechmy/myds-react/textarea'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@govtechmy/myds-react/tooltip'
 import MainHeading from '@/components/layout/MainHeading'
-import ModalLokasiFolder from '@/components/page/MuatNaik/ModalLokasiFolder'
 import SelectDropdownUnit from '@/components/page/MuatNaik/SelectDropdownUnit'
 import DropdownWithSearch from '@/components/shared/DropdownWithSearch'
 import SelectDropdownMyds from '@/components/shared/SelectDropdownMyds'
@@ -21,6 +20,7 @@ import {
   type UploadFormValues,
 } from '@/schemas/uploadFormSchema'
 import { formatDateValue, parseDateValue } from '@/utils/formatDate'
+import convertPathFormat from '@/utils/convertPathFormat'
 import { normalizeMetadataKey } from '@/utils/normalizeMetadataKey'
 
 export interface GantiDokumenData {
@@ -88,6 +88,8 @@ export default function GantiDokumenForm({
   setSelectedRecordDate,
 }: GantiDokumenFormProps) {
   const profileDokumenOptions = profileDocument.map((item) => item.documentProfile)
+  const filePath = gantiDokumenData?.filePath ?? ''
+  const folderPath = convertPathFormat(filePath.slice(0, filePath.lastIndexOf('/') + 1))
   // Metadata
   const uploadFormSchema = useMemo(
     () =>
@@ -160,15 +162,16 @@ export default function GantiDokumenForm({
       <div className="flex flex-col gap-6 text-body-md font-medium font-body text-txt-black-700 max-w-[460px]">
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <div className="flex">
-              Lokasi Folder <div className="text-txt-danger">*</div>
+            <div>Lokasi Folder</div>
+            {/* rtl + truncate puts the ellipsis at the start, keeping the deepest folder visible */}
+            <div dir="rtl" className="truncate text-left font-normal text-txt-black-500">
+              <span dir="ltr">{folderPath}</span>
             </div>
-            <ModalLokasiFolder selectedPath="PEJABAT SUB" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Tooltip>
               <TooltipTrigger className="flex">
-                Unit <div className="text-txt-danger">*</div>
+                Unit
               </TooltipTrigger>
               <TooltipContent>Dokumen akan diluluskan oleh Pelulus Unit ini</TooltipContent>
             </Tooltip>
@@ -181,7 +184,7 @@ export default function GantiDokumenForm({
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="flex">
-              Profil Dokumen <div className="text-txt-danger">*</div>
+              Profil Dokumen
             </div>
             <DropdownWithSearch
               options={profileDokumenOptions}
@@ -205,7 +208,7 @@ export default function GantiDokumenForm({
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="flex">
-              Tahap Keselamatan <div className="text-txt-danger">*</div>
+              Tahap Keselamatan
             </div>
             <SelectDropdownMyds
               accessLevel={accessLevel}
