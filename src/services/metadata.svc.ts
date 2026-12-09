@@ -29,6 +29,7 @@ export interface MetadataDocument {
   recordData: MetadataRecordData
   requiredMetadata: MetadataItem[]
   metadata: MetadataItem[]
+  additionalMetadata?: MetadataItem[]
   recordHistory?: MetadataHistoryItem[]
 }
 
@@ -49,6 +50,7 @@ export const getMetadata = async ({
     return {
       recordData: payload.recordData ?? {},
       requiredMetadata: payload.requiredMetadata ?? [],
+      additionalMetadata: payload.additionalMetadata ?? [],
       metadata: payload.metadata ?? [],
       recordHistory: payload.recordHistory ?? [],
     }

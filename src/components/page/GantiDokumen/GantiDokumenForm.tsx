@@ -1,5 +1,4 @@
 import { Button } from '@govtechmy/myds-react/button'
-import { ReloadIcon } from '@govtechmy/myds-react/icon'
 import { Input } from '@govtechmy/myds-react/input'
 import { TextArea } from '@govtechmy/myds-react/textarea'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@govtechmy/myds-react/tooltip'
@@ -13,18 +12,53 @@ import type { DocumentDataProp } from '@/pages/GantiDokumen/GantiDokumenID'
 
 export default function GantiDokumenForm({
   documentData,
+  requiredMetadata,
+  additionalMetadata,
   dropdownUnit,
   profileDocument,
   accessLevel,
 }: DocumentDataProp) {
+  const requiredMetadataFields = []
+  for (const field of requiredMetadata) {
+    requiredMetadataFields.push(
+      <div className="flex flex-col gap-1.5" key={field.key ?? field.title}>
+        <div className="flex">
+          {field.title} {field.required && <div className="text-txt-danger">*</div>}
+        </div>
+        <Input
+          disabled
+          readOnly
+          value={field.type === 'date' ? formatISODateString(field.value, 'ms') : field.value}
+        />
+      </div>
+    )
+  }
+
+  const additionalMetadataFields = []
+  for (const field of additionalMetadata) {
+    additionalMetadataFields.push(
+      <div className="flex flex-col gap-1.5" key={field.key ?? field.title}>
+        <div className="flex">
+          {field.title} {field.required && <div className="text-txt-danger">*</div>}
+        </div>
+        <Input
+          disabled
+          readOnly
+          value={field.type === 'date' ? formatISODateString(field.value, 'ms') : field.value}
+        />
+      </div>
+    )
+  }
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <MainHeading>Ganti Dokumen</MainHeading>
-        <Button variant="default-outline" className="gap-2">
+        {/* Comment Set Semula Button */}
+        {/* <Button variant="default-outline" className="gap-2">
           <ReloadIcon />
           <div>Set Semula</div>
-        </Button>
+        </Button> */}
       </div>
       <div className="flex flex-col gap-6 text-body-md font-medium font-body text-txt-black-700">
         <div className="flex flex-col gap-3 max-w-[460px]">
@@ -120,7 +154,17 @@ export default function GantiDokumenForm({
           /> */}
         </div>
         {/* Required Metadata */}
-
+        <div className="flex flex-col gap-3">
+          <div className="text-body-md font-semibold font-body text-txt-black-900">Metadata</div>
+          {requiredMetadataFields}
+        </div>
+        {/* Additional Metadata */}
+        <div className="flex flex-col gap-3">
+          <div className="text-body-md font-semibold font-body text-txt-black-900">
+            Metadata Tambahan
+          </div>
+          {additionalMetadataFields}
+        </div>
         <div className="flex flex-col gap-1.5">
           <div>Versi</div>
           <Input disabled readOnly value={documentData.version} />
@@ -132,113 +176,3 @@ export default function GantiDokumenForm({
     </>
   )
 }
-
-//  <div className="flex flex-col gap-3">
-//           <div className="text-body-md font-semibold font-body text-txt-black-900">Metadata</div>
-//           {/* Dynamic Metadata required */}
-//           {metaDataRequired.map((field) => (
-//             <div className="flex flex-col gap-1.5" key={field.key}>
-//               <div className="flex">
-//                 {field.title} {field.required && <div className="text-txt-danger">*</div>}
-//               </div>
-//               <Controller
-//                 name={`requiredMetadataValues.${field.key}` as const}
-//                 control={form.control}
-//                 render={({ field: metadataField }) => {
-//                   // MYDS DatePicker can't be fully disabled, so locked dates show as a text Input.
-//                   // When this becomes editable, switch back to DatePicker (see MuatNaikDokumenForm)
-//                   // and keep Nama Pewujud (NAMA_PEWUJUD) locked.
-//                   // const isCreatorField = normalizeMetadataKey(field.key) === 'NAMA_PEWUJUD'
-//                   return field.type === 'date' ? (
-//                     <Input
-//                       disabled
-//                       readOnly
-//                       value={formatISODateString(metadataField.value || '', 'ms')}
-//                     />
-//                   ) : (
-//                     // <DatePicker
-//                     //   locale="ms"
-//                     //   formatStr="dd MMMM yyy"
-//                     //   placeholder="Pilih Tarikh"
-//                     //   value={parseDateValue(metadataField.value || '')}
-//                     //   onValueChange={(date) => {
-//                     //     const nextValue = date ? formatDateValue(date) : ''
-//                     //     metadataField.onChange(nextValue)
-//                     //   }}
-//                     // />
-//                     <Input
-//                       type="text"
-//                       value={metadataField.value || ''}
-//                       onChange={(event) => {
-//                         metadataField.onChange(event.target.value)
-//                       }}
-//                       disabled
-//                       readOnly
-//                       // disabled={isCreatorField}
-//                       // readOnly={isCreatorField}
-//                     />
-//                   )
-//                 }}
-//               />
-//               {requiredMetadataErrors?.[field.key]?.message && (
-//                 <div className="text-body-sm text-danger-700">
-//                   {requiredMetadataErrors?.[field.key]?.message}
-//                 </div>
-//               )}
-//             </div>
-//           ))}
-//         </div>
-//         {/* Additional Metadata */}
-//         <div className="flex flex-col gap-3">
-//           <div className="text-body-md font-semibold font-body text-txt-black-900">
-//             Metadata Tambahan
-//           </div>
-//           {/* Dynamic Metadata additional */}
-//           {metaDataAdditional.map((field) => (
-//             <div className="flex flex-col gap-1.5" key={field.key}>
-//               <div className="flex">
-//                 {field.title} {field.required && <div className="text-txt-danger">*</div>}
-//               </div>
-//               <Controller
-//                 name={`additionalMetadataValues.${field.key}` as const}
-//                 control={form.control}
-//                 render={({ field: metadataField }) => {
-//                   // MYDS DatePicker can't be fully disabled, so locked dates show as a text Input.
-//                   // When this becomes editable, switch back to DatePicker (see MuatNaikDokumenForm).
-//                   return field.type === 'date' ? (
-//                     <Input
-//                       disabled
-//                       readOnly
-//                       value={formatISODateString(metadataField.value || '', 'ms')}
-//                     />
-//                   ) : (
-//                     // <DatePicker
-//                     //   locale="ms"
-//                     //   formatStr="dd MMMM yyy"
-//                     //   placeholder="Pilih Tarikh"
-//                     //   value={parseDateValue(metadataField.value || '')}
-//                     //   onValueChange={(date) => {
-//                     //     const nextValue = date ? formatDateValue(date) : ''
-//                     //     metadataField.onChange(nextValue)
-//                     //   }}
-//                     //   />
-//                     <Input
-//                       type="text"
-//                       value={metadataField.value || ''}
-//                       onChange={(event) => {
-//                         metadataField.onChange(event.target.value)
-//                       }}
-//                       disabled
-//                       readOnly
-//                     />
-//                   )
-//                 }}
-//               />
-//               {additionalMetadataErrors?.[field.key]?.message && (
-//                 <div className="text-body-sm text-danger-700">
-//                   {additionalMetadataErrors?.[field.key]?.message}
-//                 </div>
-//               )}
-//             </div>
-//           ))}
-//         </div>

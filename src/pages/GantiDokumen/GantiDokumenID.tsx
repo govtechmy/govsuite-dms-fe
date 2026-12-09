@@ -13,6 +13,7 @@ import {
   type DropdownUnit,
   type ProfileDocument,
 } from '@/services/dropdown.svc'
+import { getMetadata, type MetadataItem } from '@/services/metadata.svc'
 
 export interface GantiDokumenData {
   id: string
@@ -45,8 +46,18 @@ export interface GantiDokumenData {
   documentProfileName: string
 }
 
+export interface GantiDokumenMetadata {
+  value: string
+  key: string
+  title: string
+  type: string
+  required: boolean
+}
+
 export interface DocumentDataProp {
   documentData: GantiDokumenData
+  requiredMetadata: MetadataItem[]
+  additionalMetadata: MetadataItem[]
   dropdownUnit: DropdownUnit[]
   profileDocument: ProfileDocument[]
   accessLevel: AccessLevel[]
@@ -85,6 +96,8 @@ export default function GantiDokumenIDPage() {
     documentProfileCode: '',
     documentProfileName: '',
   })
+  const [requiredMetadata, setRequiredMetadata] = useState<MetadataItem[]>([])
+  const [additionalMetadata, setAdditionalMetadata] = useState<MetadataItem[]>([])
   const [recordError, setRecordError] = useState<string | null>(null)
   // Dropdown
   const [dropdownUnit, setDropdownUnit] = useState<DropdownUnit[]>([])
@@ -131,6 +144,7 @@ export default function GantiDokumenIDPage() {
       }
 
       try {
+        // Get mapped data
         const result = await getRecordInfo(documentID)
         if (!result.data) {
           return setRecordError('Data tidak ditemui')
@@ -166,8 +180,16 @@ export default function GantiDokumenIDPage() {
           documentProfileCode: result.data.documentProfileCode ?? '',
           documentProfileName: result.data.documentProfileName ?? '',
         }
-
         setDocumentData(mappedData)
+
+        // Get Metadata
+        const resultMetadata = await getMetadata({ recordId: documentID })
+        if (!resultMetadata) {
+          return setRecordError('Metadata tidak ditemui')
+        }
+        setRequiredMetadata(resultMetadata.requiredMetadata)
+        setAdditionalMetadata(resultMetadata.additionalMetadata ?? [])
+
         setSelectedUnit(mappedData.unitId)
       } catch (error) {
         console.error('Error fetching documents:', error)
@@ -193,7 +215,6 @@ export default function GantiDokumenIDPage() {
     const fetchAccessLevel = async () => {
       try {
         const data = await getAccessLevels()
-        console.log(data)
         setAccessLevel(data)
       } catch (error) {
         console.error('Error fetching access level:', error)
@@ -233,6 +254,8 @@ export default function GantiDokumenIDPage() {
           )}
           <GantiDokumenForm
             documentData={documentData}
+            requiredMetadata={requiredMetadata}
+            additionalMetadata={additionalMetadata}
             dropdownUnit={dropdownUnit}
             profileDocument={profileDocument}
             accessLevel={accessLevel}
