@@ -168,8 +168,8 @@ export default function GantiDokumenForm({
           <div>Set Semula</div>
         </Button>
       </div>
-      <div className="flex flex-col gap-6 text-body-md font-medium font-body text-txt-black-700 max-w-[460px]">
-        <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-6 text-body-md font-medium font-body text-txt-black-700">
+        <div className="flex flex-col gap-3 max-w-[460px]">
           <div className="flex flex-col gap-1.5">
             <div>Lokasi Folder</div>
             {/* rtl + truncate puts the ellipsis at the start, keeping the deepest folder visible */}
@@ -179,7 +179,7 @@ export default function GantiDokumenForm({
           </div>
           <div className="flex flex-col gap-1.5">
             <Tooltip>
-              <TooltipTrigger className="flex">Unit</TooltipTrigger>
+              <TooltipTrigger className="flex">Pilih Profil Dokumen bagi Unit</TooltipTrigger>
               <TooltipContent>Dokumen akan diluluskan oleh Pelulus Unit ini</TooltipContent>
             </Tooltip>
             <SelectDropdownUnit
@@ -249,6 +249,9 @@ export default function GantiDokumenForm({
               onChange={(event) => setRetentionPeriod(event.target.value)}
             />
           </div>
+        </div>
+        {/* Document */}
+        <div className="flex flex-col gap-1.5">
           <UploadDocument
             handleFileUploadChange={() => {}}
             handleResetClick={() => {}}
@@ -259,9 +262,7 @@ export default function GantiDokumenForm({
         </div>
         {/* Required Metadata */}
         <div className="flex flex-col gap-3">
-          <div className="text-body-md font-semibold font-body text-txt-black-900">
-            Dublin Core (Metadata)
-          </div>
+          <div className="text-body-md font-semibold font-body text-txt-black-900">Metadata</div>
           {/* Dynamic Metadata required */}
           {metaDataRequired.map((field) => (
             <div className="flex flex-col gap-1.5" key={field.key}>
@@ -318,7 +319,7 @@ export default function GantiDokumenForm({
         {/* Additional Metadata */}
         <div className="flex flex-col gap-3">
           <div className="text-body-md font-semibold font-body text-txt-black-900">
-            Metadata Tambahan (Repositori)
+            Metadata Tambahan
           </div>
           {/* Dynamic Metadata additional */}
           {metaDataAdditional.map((field) => (
