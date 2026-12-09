@@ -36,6 +36,9 @@ export default function GantiDokumenIDPage() {
   const [selectedAccessLevel, setSelectedAccessLevel] = useState<string>('')
   // Form Input
   const [selectedRecordDate, setSelectedRecordDate] = useState<Date | undefined>(undefined)
+  const [version, setVersion] = useState<string>('')
+  const [retentionPeriod, setRetentionPeriod] = useState<string>('')
+  const [ringkasan, setRingkasan] = useState<string>('')
 
   // Dropdown set
   useEffect(() => {
@@ -127,6 +130,9 @@ export default function GantiDokumenIDPage() {
 
         // Setter Document
         setSelectedRecordDate(parseDateValue(mappedData?.recordDate.slice(0, 10)))
+        setVersion(mappedData.version)
+        setRetentionPeriod(mappedData.retentionPeriod)
+        setRingkasan(mappedData.recordDescription)
         setDocumentData(mappedData)
       } catch (error) {
         console.error('Error fetching documents:', error)
@@ -229,6 +235,12 @@ export default function GantiDokumenIDPage() {
             setSelectedAccessLevel={setSelectedAccessLevel}
             selectedRecordDate={selectedRecordDate}
             setSelectedRecordDate={setSelectedRecordDate}
+            version={version}
+            setVersion={setVersion}
+            retentionPeriod={retentionPeriod}
+            setRetentionPeriod={setRetentionPeriod}
+            ringkasan={ringkasan}
+            setRingkasan={setRingkasan}
           />
         </RightSidePageLayoutWrapper>
         <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:pr-3">

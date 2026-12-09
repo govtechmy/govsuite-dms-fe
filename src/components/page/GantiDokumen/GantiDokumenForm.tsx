@@ -4,7 +4,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@govtechmy/myds-react/button'
 import { ReloadIcon } from '@govtechmy/myds-react/icon'
 import { Input } from '@govtechmy/myds-react/input'
-import { DatePicker } from '@govtechmy/myds-react/date-picker'
 import { TextArea } from '@govtechmy/myds-react/textarea'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@govtechmy/myds-react/tooltip'
 import MainHeading from '@/components/layout/MainHeading'
@@ -19,9 +18,8 @@ import {
   buildMetadataDefaultValues,
   type UploadFormValues,
 } from '@/schemas/uploadFormSchema'
-import { formatDateValue, parseDateValue } from '@/utils/formatDate'
+import { formatDateValue, formatISODateString } from '@/utils/formatDate'
 import convertPathFormat from '@/utils/convertPathFormat'
-import { normalizeMetadataKey } from '@/utils/normalizeMetadataKey'
 
 export interface GantiDokumenData {
   id: string
@@ -69,6 +67,12 @@ interface GantiDokumenFormProps {
   setSelectedAccessLevel: (value: string) => void
   selectedRecordDate: Date | undefined
   setSelectedRecordDate: (value: Date) => void
+  version: string
+  setVersion: (value: string) => void
+  retentionPeriod: string
+  setRetentionPeriod: (value: string) => void
+  ringkasan: string
+  setRingkasan: (value: string) => void
 }
 
 export default function GantiDokumenForm({
@@ -85,7 +89,12 @@ export default function GantiDokumenForm({
   selectedAccessLevel,
   setSelectedAccessLevel,
   selectedRecordDate,
-  setSelectedRecordDate,
+  version,
+  setVersion,
+  retentionPeriod,
+  setRetentionPeriod,
+  ringkasan,
+  setRingkasan,
 }: GantiDokumenFormProps) {
   const profileDokumenOptions = profileDocument.map((item) => item.documentProfile)
   const filePath = gantiDokumenData?.filePath ?? ''
@@ -170,9 +179,7 @@ export default function GantiDokumenForm({
           </div>
           <div className="flex flex-col gap-1.5">
             <Tooltip>
-              <TooltipTrigger className="flex">
-                Unit
-              </TooltipTrigger>
+              <TooltipTrigger className="flex">Unit</TooltipTrigger>
               <TooltipContent>Dokumen akan diluluskan oleh Pelulus Unit ini</TooltipContent>
             </Tooltip>
             <SelectDropdownUnit
@@ -183,9 +190,7 @@ export default function GantiDokumenForm({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <div className="flex">
-              Profil Dokumen
-            </div>
+            <div className="flex">Profil Dokumen</div>
             <DropdownWithSearch
               options={profileDokumenOptions}
               value={selectedProfileDocument}
@@ -198,18 +203,27 @@ export default function GantiDokumenForm({
             <div className="flex">
               Tarikh Dokumen <div className="text-txt-danger">*</div>
             </div>
-            <DatePicker
+            {/* MYDS DatePicker can't be fully disabled, so the locked date shows as a text Input.
+                When this becomes editable, switch back to DatePicker below. */}
+            <Input
+              disabled
+              readOnly
+              value={
+                selectedRecordDate
+                  ? formatISODateString(selectedRecordDate.toISOString(), 'ms')
+                  : ''
+              }
+            />
+            {/* <DatePicker
               locale="ms"
               formatStr="dd MMMM yyy"
               placeholder="Pilih Tarikh"
               value={selectedRecordDate}
               onValueChange={setSelectedRecordDate}
-            />
+            /> */}
           </div>
           <div className="flex flex-col gap-1.5">
-            <div className="flex">
-              Tahap Keselamatan
-            </div>
+            <div className="flex">Tahap Keselamatan</div>
             <SelectDropdownMyds
               accessLevel={accessLevel}
               selectedAccessLevel={selectedAccessLevel}
@@ -219,17 +233,20 @@ export default function GantiDokumenForm({
           </div>
           <div className="flex flex-col gap-1.5">
             <div>Ringkasan (Pilihan)</div>
-            <Controller
-              name="ringkasan"
-              control={form.control}
-              render={(controllerProps) => (
-                <TextArea
-                  value={controllerProps.field.value ?? ''}
-                  onChange={(event) => controllerProps.field.onChange(event.target.value)}
-                  disabled
-                  readOnly
-                />
-              )}
+            <TextArea
+              disabled
+              readOnly
+              value={ringkasan}
+              onChange={(event) => setRingkasan(event.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <div>Tempoh Simpanan</div>
+            <Input
+              disabled
+              readOnly
+              value={retentionPeriod}
+              onChange={(event) => setRetentionPeriod(event.target.value)}
             />
           </div>
           <UploadDocument
@@ -255,28 +272,37 @@ export default function GantiDokumenForm({
                 name={`requiredMetadataValues.${field.key}` as const}
                 control={form.control}
                 render={({ field: metadataField }) => {
-                  // Variable to disabled creator name input
-                  const isCreatorField = normalizeMetadataKey(field.key) === 'NAMA_PEWUJUD'
+                  // MYDS DatePicker can't be fully disabled, so locked dates show as a text Input.
+                  // When this becomes editable, switch back to DatePicker (see MuatNaikDokumenForm)
+                  // and keep Nama Pewujud (NAMA_PEWUJUD) locked.
+                  // const isCreatorField = normalizeMetadataKey(field.key) === 'NAMA_PEWUJUD'
                   return field.type === 'date' ? (
-                    <DatePicker
-                      locale="ms"
-                      formatStr="dd MMMM yyy"
-                      placeholder="Pilih Tarikh"
-                      value={parseDateValue(metadataField.value || '')}
-                      onValueChange={(date) => {
-                        const nextValue = date ? formatDateValue(date) : ''
-                        metadataField.onChange(nextValue)
-                      }}
+                    <Input
+                      disabled
+                      readOnly
+                      value={formatISODateString(metadataField.value || '', 'ms')}
                     />
                   ) : (
+                    // <DatePicker
+                    //   locale="ms"
+                    //   formatStr="dd MMMM yyy"
+                    //   placeholder="Pilih Tarikh"
+                    //   value={parseDateValue(metadataField.value || '')}
+                    //   onValueChange={(date) => {
+                    //     const nextValue = date ? formatDateValue(date) : ''
+                    //     metadataField.onChange(nextValue)
+                    //   }}
+                    // />
                     <Input
                       type="text"
                       value={metadataField.value || ''}
                       onChange={(event) => {
                         metadataField.onChange(event.target.value)
                       }}
-                      disabled={isCreatorField}
-                      readOnly={isCreatorField}
+                      disabled
+                      readOnly
+                      // disabled={isCreatorField}
+                      // readOnly={isCreatorField}
                     />
                   )
                 }}
@@ -304,24 +330,33 @@ export default function GantiDokumenForm({
                 name={`additionalMetadataValues.${field.key}` as const}
                 control={form.control}
                 render={({ field: metadataField }) => {
+                  // MYDS DatePicker can't be fully disabled, so locked dates show as a text Input.
+                  // When this becomes editable, switch back to DatePicker (see MuatNaikDokumenForm).
                   return field.type === 'date' ? (
-                    <DatePicker
-                      locale="ms"
-                      formatStr="dd MMMM yyy"
-                      placeholder="Pilih Tarikh"
-                      value={parseDateValue(metadataField.value || '')}
-                      onValueChange={(date) => {
-                        const nextValue = date ? formatDateValue(date) : ''
-                        metadataField.onChange(nextValue)
-                      }}
+                    <Input
+                      disabled
+                      readOnly
+                      value={formatISODateString(metadataField.value || '', 'ms')}
                     />
                   ) : (
+                    // <DatePicker
+                    //   locale="ms"
+                    //   formatStr="dd MMMM yyy"
+                    //   placeholder="Pilih Tarikh"
+                    //   value={parseDateValue(metadataField.value || '')}
+                    //   onValueChange={(date) => {
+                    //     const nextValue = date ? formatDateValue(date) : ''
+                    //     metadataField.onChange(nextValue)
+                    //   }}
+                    //   />
                     <Input
                       type="text"
                       value={metadataField.value || ''}
                       onChange={(event) => {
                         metadataField.onChange(event.target.value)
                       }}
+                      disabled
+                      readOnly
                     />
                   )
                 }}
@@ -336,7 +371,12 @@ export default function GantiDokumenForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <div>Versi</div>
-          <Input disabled readOnly value={gantiDokumenData?.version ?? ''} />
+          <Input
+            disabled
+            readOnly
+            value={version}
+            onChange={(event) => setVersion(event.target.value)}
+          />
         </div>
       </div>
       <div className="flex flex-wrap justify-end gap-2">
