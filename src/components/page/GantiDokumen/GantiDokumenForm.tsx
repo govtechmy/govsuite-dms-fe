@@ -9,6 +9,11 @@ import SelectDropdownMyds from '@/components/shared/SelectDropdownMyds'
 import { formatISODateString } from '@/utils/formatDate'
 import convertPathFormat from '@/utils/convertPathFormat'
 import type { DocumentDataProp } from '@/pages/GantiDokumen/GantiDokumenID'
+import UploadDocument, { type FileInfo } from '@/components/shared/UploadDocument'
+import validateUploadFile from '@/utils/validateUploadFile'
+import { useEffect, useState } from 'react'
+import { useUploadStore, type UploadState } from '@/store/UploadStore'
+import { DEFAULT_MAX_FILE_SIZE_MB } from '@/services/upload.svc'
 
 export default function GantiDokumenForm({
   documentData,
@@ -18,6 +23,67 @@ export default function GantiDokumenForm({
   profileDocument,
   accessLevel,
 }: DocumentDataProp) {
+  // Document Field
+  const existingFile: FileInfo | null = documentData
+    ? {
+        path: documentData.filePath,
+        type: documentData.fileType,
+        extension: documentData.fileExtension,
+        sizeMb: documentData.fileSize,
+        name: documentData.fileName,
+      }
+    : null
+
+  // Upload new document
+  const acceptedFileTypes = '.pdf'
+  const setSelectedFile = useUploadStore((state) => state.setSelectedFile)
+  const [uploadState, setUploadState] = useState<UploadState>(1)
+  const [uploadErrorMessage, setUploadErrorMessage] = useState('')
+
+  // The upload store is shared with Muat Naik, so clear any file left over from that page
+  useEffect(() => {
+    setSelectedFile(null)
+  }, [setSelectedFile])
+
+  const handleFileUploadChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) {
+      return
+    }
+
+    const validationError = validateUploadFile(file, acceptedFileTypes, DEFAULT_MAX_FILE_SIZE_MB)
+    if (validationError) {
+      setUploadState(4)
+      setUploadErrorMessage(validationError)
+      setSelectedFile(null)
+      event.target.value = ''
+      return
+    }
+
+    setUploadErrorMessage('')
+    setSelectedFile({
+      name: file.name,
+      size: file.size,
+      type: file.type,
+      rawFile: file,
+      body: {
+        fileName: file.name.split('.')[0],
+        originalFileName: file.name,
+        fileType: file.type,
+        fileSize: file.size,
+        fileExtension: file.name.split('.').pop() || '',
+      },
+    })
+    setUploadState(3)
+  }
+
+  const handleResetClick = () => {
+    setUploadState(1)
+    setUploadErrorMessage('')
+    setSelectedFile(null)
+  }
+
+  // Metadata
   const requiredMetadataFields = []
   for (const field of requiredMetadata) {
     requiredMetadataFields.push(
@@ -145,13 +211,16 @@ export default function GantiDokumenForm({
         </div>
         {/* Document */}
         <div className="flex flex-col gap-1.5">
-          {/* <UploadDocument
-            handleFileUploadChange={() => {}}
-            handleResetClick={() => {}}
+          <UploadDocument
+            handleFileUploadChange={handleFileUploadChange}
+            handleResetClick={handleResetClick}
             handleDisabledButton={() => false}
-            uploadState={1}
-            fileType=".docx,.pdf"
-          /> */}
+            uploadState={uploadState}
+            fileType={acceptedFileTypes}
+            uploadErrorMessage={uploadErrorMessage}
+            lastUploadedFile={existingFile}
+            draftStatus
+          />
         </div>
         {/* Required Metadata */}
         <div className="flex flex-col gap-3">
