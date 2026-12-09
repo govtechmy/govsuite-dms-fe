@@ -10,7 +10,7 @@ import type { DropdownUnit } from '@/services/dropdown.svc'
 interface SelectDropdownUnitProps {
   dropdownUnits: DropdownUnit[]
   selectedUnit: string | undefined
-  onUnitChange: (unitCode: string) => void
+  onUnitChange?: (unitCode: string) => void
   size?: 'small' | 'medium' | 'large'
   disabled?: boolean
 }

@@ -5,8 +5,16 @@ import { Callout, CalloutContent, CalloutTitle } from '@govtechmy/myds-react/cal
 import GantiDokumenForm from '@/components/page/GantiDokumen/GantiDokumenForm'
 import RightSidePageLayoutWrapper from '@/components/layout/RightSidePageLayout'
 import PratontonRekod from '@/components/page/MuatNaik/PratontonRekod'
+import {
+  getAccessLevels,
+  getDropdownUnits,
+  getProfileDocumentsByUnit,
+  type AccessLevel,
+  type DropdownUnit,
+  type ProfileDocument,
+} from '@/services/dropdown.svc'
 
-interface GantiDokumenData {
+export interface GantiDokumenData {
   id: string
   unit: string
   folderId: string
@@ -37,16 +45,86 @@ interface GantiDokumenData {
   documentProfileName: string
 }
 
+export interface DocumentDataProp {
+  documentData: GantiDokumenData
+  dropdownUnit: DropdownUnit[]
+  profileDocument: ProfileDocument[]
+  accessLevel: AccessLevel[]
+}
+
 export default function GantiDokumenIDPage() {
   const params = useParams()
   const documentID = params.GantiDokumenID
-  // TODO: restore `documentData` when wiring the UI to real data (next PR)
-  const [, setDocumentData] = useState<GantiDokumenData | null>(null)
+  const [documentData, setDocumentData] = useState<GantiDokumenData>({
+    id: '',
+    unit: '',
+    folderId: '',
+    definitionGroupId: '',
+    recordConfigId: '',
+    recordConfig: '',
+    workflowCode: '',
+    allowedFormat: [],
+    retentionPeriod: '',
+    metadataField: [],
+    metadata: {},
+    title: '',
+    recordId: '',
+    fileName: '',
+    filePath: '',
+    fileType: '',
+    fileExtension: '',
+    fileSize: 0,
+    recordDescription: '',
+    recordDate: '',
+    unitId: '',
+    year: 0,
+    accessLevel: '',
+    isLatest: false,
+    status: '',
+    version: '',
+    documentProfileCode: '',
+    documentProfileName: '',
+  })
   const [recordError, setRecordError] = useState<string | null>(null)
+  // Dropdown
+  const [dropdownUnit, setDropdownUnit] = useState<DropdownUnit[]>([])
+  const [profileDocument, setProfileDocument] = useState<ProfileDocument[]>([])
+  const [accessLevel, setAccessLevel] = useState<AccessLevel[]>([])
+  // Select Dropdown
+  const [selectedUnit, setSelectedUnit] = useState<string>('')
 
   useEffect(() => {
     const loadDocument = async () => {
-      setDocumentData(null)
+      setDocumentData({
+        id: '',
+        unit: '',
+        folderId: '',
+        definitionGroupId: '',
+        recordConfigId: '',
+        recordConfig: '',
+        workflowCode: '',
+        allowedFormat: [],
+        retentionPeriod: '',
+        metadataField: [],
+        metadata: {},
+        title: '',
+        recordId: '',
+        fileName: '',
+        filePath: '',
+        fileType: '',
+        fileExtension: '',
+        fileSize: 0,
+        recordDescription: '',
+        recordDate: '',
+        unitId: '',
+        year: 0,
+        accessLevel: '',
+        isLatest: false,
+        status: '',
+        version: '',
+        documentProfileCode: '',
+        documentProfileName: '',
+      })
       setRecordError(null)
       if (!documentID) {
         return setRecordError('Tiada Dokumen ID')
@@ -90,6 +168,7 @@ export default function GantiDokumenIDPage() {
         }
 
         setDocumentData(mappedData)
+        setSelectedUnit(mappedData.unitId)
       } catch (error) {
         console.error('Error fetching documents:', error)
         setRecordError('Gagal memuatkan maklumat')
@@ -99,21 +178,51 @@ export default function GantiDokumenIDPage() {
     loadDocument()
   }, [documentID])
 
+  // Dropdown set
+  useEffect(() => {
+    const fetchDropdownUnits = async () => {
+      try {
+        const data = await getDropdownUnits()
+        setDropdownUnit(data)
+      } catch (error) {
+        console.error('Error fetching dropdown units:', error)
+        setDropdownUnit([])
+      }
+    }
+
+    const fetchAccessLevel = async () => {
+      try {
+        const data = await getAccessLevels()
+        console.log(data)
+        setAccessLevel(data)
+      } catch (error) {
+        console.error('Error fetching access level:', error)
+        setAccessLevel([])
+      }
+    }
+
+    fetchDropdownUnits()
+    fetchAccessLevel()
+  }, [])
+
+  // Dropdown Profile Document based on unit selected
+  useEffect(() => {
+    const fetchProfileDocuments = async () => {
+      if (!selectedUnit) return
+      try {
+        const data = await getProfileDocumentsByUnit(selectedUnit)
+        setProfileDocument(data)
+      } catch (error) {
+        console.error('Error fetching profile document:', error)
+        setProfileDocument([])
+      }
+    }
+
+    fetchProfileDocuments()
+  }, [selectedUnit])
+
   return (
     <div>
-      {/* Test Data */}
-      {/* <h1>Ganti Dokumen Content</h1>
-      <div id="ganti-param">
-        <p>Param:</p>
-        <p>{JSON.stringify(params)}</p>
-        <p>{documentID}</p>
-        <br />
-      </div>
-      <div id="ganti-data">
-        <p>Data:</p>
-        <p>{documentData ? JSON.stringify(documentData) : '-'}</p>
-      </div> */}
-
       <div className="grid lg:grid-cols-[7fr_3fr]">
         <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:shadow-card lg:pr-6">
           {recordError && (
@@ -122,7 +231,12 @@ export default function GantiDokumenIDPage() {
               <CalloutContent>{recordError}</CalloutContent>
             </Callout>
           )}
-          <GantiDokumenForm />
+          <GantiDokumenForm
+            documentData={documentData}
+            dropdownUnit={dropdownUnit}
+            profileDocument={profileDocument}
+            accessLevel={accessLevel}
+          />
         </RightSidePageLayoutWrapper>
         <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:pr-3">
           <div className="h-full">
