@@ -350,3 +350,93 @@ export const downloadRecord = async (recordId: string): Promise<Blob> => {
     throw error
   }
 }
+
+// Replace Record State
+export interface ReplaceRecordStateResponse {
+  message: string
+  workflowState: string
+}
+
+/**
+ * Start replacing a record: DITERBITKAN → DIGANTIKAN
+ * PUT /record/replace/{recordId}
+ */
+export const replaceStatusRecord = async (
+  recordId: string
+): Promise<ReplaceRecordStateResponse> => {
+  const url = `${getEnv('VITE_API_BASE_URL')}/record/replace/${recordId}`
+
+  try {
+    const response = await authAxios.put(url)
+    const payload = response.data?.data ?? response.data ?? {}
+
+    return payload
+  } catch (error) {
+    console.error(`Error replace status to 'DIGANTIKAN' ${recordId}:`, error)
+    throw error
+  }
+}
+
+/**
+ * Cancel replacing a record: DIGANTIKAN → DITERBITKAN
+ * PUT /record/replace/cancel/{recordId}
+ */
+export const replaceCancelStatusRecord = async (
+  recordId: string
+): Promise<ReplaceRecordStateResponse> => {
+  const url = `${getEnv('VITE_API_BASE_URL')}/record/replace/cancel/${recordId}`
+
+  try {
+    const response = await authAxios.put(url)
+    const payload = response.data?.data ?? response.data ?? {}
+
+    return payload
+  } catch (error) {
+    console.error(`Error replace status to 'DITERBITKAN' ${recordId}:`, error)
+    throw error
+  }
+}
+
+// Save Replaced Record
+export interface SaveReplacedRecordRequest {
+  recordId: string
+  fileName: string
+  fileType: string
+  fileExtension: string
+  fileSize: number
+  folderId: string
+  title: string
+  recordDescription: string
+  recordDate: string
+  unitId: string
+  year: number
+  classification: string
+  accessLevel: string
+  metadata: Record<string, unknown>
+  recordConfig: string
+  reason: string
+}
+
+/**
+ * Save the replacement file and data onto a record in DIGANTIKAN state
+ * PUT /record/replace/{mongoDbRecordId}/save
+ */
+export const replaceUploadedRecord = async (
+  body: SaveReplacedRecordRequest,
+  mongoDbRecordId: string
+): Promise<SaveUploadRecordResponse> => {
+  const url = `${getEnv('VITE_API_BASE_URL')}/record/replace/${mongoDbRecordId}/save`
+
+  try {
+    const response = await authAxios.put(url, body)
+    const payload = response.data?.data ?? response.data ?? {}
+
+    return {
+      recordId: String(payload.recordId ?? ''),
+      id: payload.id ? String(payload.id) : undefined,
+    }
+  } catch (error) {
+    console.error('Error replace uploaded record:', error)
+    throw error
+  }
+}
