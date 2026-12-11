@@ -241,7 +241,9 @@ export default function GantiDokumenForm({
         </div>
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button onClick={onSubmit}>Simpan dan Ganti</Button>
+        <Button onClick={onSubmit} disabled={uploadState !== 3}>
+          Simpan dan Ganti
+        </Button>
       </div>
     </>
   )

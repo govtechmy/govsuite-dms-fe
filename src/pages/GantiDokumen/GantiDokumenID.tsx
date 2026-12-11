@@ -4,7 +4,6 @@ import { getRecordInfo } from '@/services/getRecordInfo.svc'
 import { Callout, CalloutContent, CalloutTitle } from '@govtechmy/myds-react/callout'
 import GantiDokumenForm from '@/components/page/GantiDokumen/GantiDokumenForm'
 import RightSidePageLayoutWrapper from '@/components/layout/RightSidePageLayout'
-import PratontonRekod from '@/components/page/MuatNaik/PratontonRekod'
 import {
   getAccessLevels,
   getDropdownUnits,
@@ -22,6 +21,8 @@ import {
   uploadFileToPresignedUrl,
 } from '@/services/upload.svc'
 import { useUploadStore } from '@/store/UploadStore'
+import ProgressResultChecker, { type ProgressState } from '@/components/shared/ProgressResult'
+import extractBackendError from '@/utils/extractBackendError'
 
 export interface GantiDokumenData {
   id: string
@@ -75,6 +76,10 @@ export interface DocumentDataProp {
 export default function GantiDokumenIDPage() {
   const params = useParams()
   const documentID = params.GantiDokumenID
+  const [submissionProgress, setSubmissionProgress] = useState<ProgressState>(null)
+  const [submissionError, setSubmissionError] = useState<{ code: string; message: string } | null>(
+    null
+  )
   const [documentData, setDocumentData] = useState<GantiDokumenData>({
     id: '',
     unit: '',
@@ -118,6 +123,7 @@ export default function GantiDokumenIDPage() {
   // Handle submit document
   const handleSubmitDokumen = async () => {
     if (!documentID) return
+    setSubmissionProgress('loading')
     let statusChanged = false
     try {
       await replaceStatusRecord(documentID)
@@ -190,14 +196,29 @@ export default function GantiDokumenIDPage() {
         },
         documentData.id
       )
+      setSubmissionProgress('success')
     } catch (error) {
       console.error('Error replacing documents:', error)
+      const backendError = extractBackendError(error)
+      setSubmissionError({
+        code: backendError?.code ?? 'REPLACE_FAILED',
+        message:
+          backendError?.message ??
+          (error instanceof Error ? error.message : 'Permintaan ganti dokumen gagal diproses.'),
+      })
+      setSubmissionProgress('error')
+
       if (statusChanged) {
-        await replaceCancelStatusRecord(documentID)
+        try {
+          await replaceCancelStatusRecord(documentID)
+        } catch (cancelError) {
+          console.error('Error cancelling replace status:', cancelError)
+        }
       }
     }
   }
 
+  // Load Document
   useEffect(() => {
     const loadDocument = async () => {
       setDocumentData({
@@ -335,31 +356,59 @@ export default function GantiDokumenIDPage() {
   }, [selectedUnit])
 
   return (
-    <div>
-      <div className="grid lg:grid-cols-[7fr_3fr]">
-        <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:shadow-card lg:pr-6">
-          {recordError && (
-            <Callout variant="danger">
-              <CalloutTitle>Ralat Memuatkan Dokumen</CalloutTitle>
-              <CalloutContent>{recordError}</CalloutContent>
-            </Callout>
-          )}
-          <GantiDokumenForm
-            documentData={documentData}
-            requiredMetadata={requiredMetadata}
-            additionalMetadata={additionalMetadata}
-            dropdownUnit={dropdownUnit}
-            profileDocument={profileDocument}
-            accessLevel={accessLevel}
-            onSubmit={handleSubmitDokumen}
+    <>
+      {submissionProgress === null && (
+        <div className="grid lg:grid-cols-[7fr_3fr]">
+          <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:shadow-card lg:pr-6">
+            {recordError && (
+              <Callout variant="danger">
+                <CalloutTitle>Ralat Memuatkan Dokumen</CalloutTitle>
+                <CalloutContent>{recordError}</CalloutContent>
+              </Callout>
+            )}
+            <GantiDokumenForm
+              documentData={documentData}
+              requiredMetadata={requiredMetadata}
+              additionalMetadata={additionalMetadata}
+              dropdownUnit={dropdownUnit}
+              profileDocument={profileDocument}
+              accessLevel={accessLevel}
+              onSubmit={handleSubmitDokumen}
+            />
+          </RightSidePageLayoutWrapper>
+          <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:pr-3">
+            <div className="h-full">{/* Empty Right Side */}</div>
+          </RightSidePageLayoutWrapper>
+        </div>
+      )}
+
+      {submissionProgress !== null && (
+        <div className="flex w-full h-full">
+          <ProgressResultChecker
+            progress={submissionProgress}
+            loadingDescription="Dokumen sedang dimuat naik"
+            successTitle="Berjaya Disimpan"
+            successDescription="Dokumen telah berjaya diganti."
+            successButtonText="Kembali Ke Katalog Dokumen"
+            errorTitle="Dokumen Gagal Diganti!"
+            errorDescription={
+              <div className="flex flex-col gap-2 items-center justify-center">
+                <div>Dokumen gagal diganti, sila cuba lagi atau hubungi pentadbir sistem.</div>
+                <div className="break-words">
+                  {submissionError?.code ?? 'REQUEST_FAILED'} :{' '}
+                  {submissionError?.message ?? 'Permintaan ganti dokumen gagal diproses.'}
+                </div>
+              </div>
+            }
+            errorButtonText="Kembali dan Cuba Lagi"
+            navigateSuccess={`/ms/katalog-dokumen/${documentID}`}
+            onErrorClick={() => {
+              setSubmissionError(null)
+              setSubmissionProgress(null)
+            }}
           />
-        </RightSidePageLayoutWrapper>
-        <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:pr-3">
-          <div className="h-full">
-            <PratontonRekod docInfo={null} onSubmit={() => {}} />
-          </div>
-        </RightSidePageLayoutWrapper>
-      </div>
-    </div>
+        </div>
+      )}
+    </>
   )
 }
