@@ -14,6 +14,14 @@ import {
   type ProfileDocument,
 } from '@/services/dropdown.svc'
 import { getMetadata, type MetadataItem } from '@/services/metadata.svc'
+import {
+  replaceCancelStatusRecord,
+  replaceStatusRecord,
+  replaceUploadedRecord,
+  requestPresignedUploadUrl,
+  uploadFileToPresignedUrl,
+} from '@/services/upload.svc'
+import { useUploadStore } from '@/store/UploadStore'
 
 export interface GantiDokumenData {
   id: string
@@ -61,6 +69,7 @@ export interface DocumentDataProp {
   dropdownUnit: DropdownUnit[]
   profileDocument: ProfileDocument[]
   accessLevel: AccessLevel[]
+  onSubmit: () => Promise<void>
 }
 
 export default function GantiDokumenIDPage() {
@@ -105,6 +114,92 @@ export default function GantiDokumenIDPage() {
   const [accessLevel, setAccessLevel] = useState<AccessLevel[]>([])
   // Select Dropdown
   const [selectedUnit, setSelectedUnit] = useState<string>('')
+
+  // Handle submit document
+  const handleSubmitDokumen = async () => {
+    if (!documentID) return
+    let statusChanged = false
+    try {
+      await replaceStatusRecord(documentID)
+      statusChanged = true
+      console.log('Status Digantikan')
+
+      // Save pdf document: request presigned URL, then upload the file to S3
+      const file = useUploadStore.getState().selectedFile?.rawFile
+      if (!file) {
+        throw new Error('No replacement file selected')
+      }
+
+      const presignedData = await requestPresignedUploadUrl({
+        fileName: file.name,
+        fileType: file.type,
+        fileExtension: file.name.split('.').pop() ?? '',
+        fileSize: parseFloat((file.size / 1048576).toFixed(5)),
+        recordConfig: documentData.definitionGroupId,
+        recordDate: documentData.recordDate,
+      })
+
+      if (!presignedData.presignedUrl || !presignedData.recordId) {
+        throw new Error('Invalid presigned response: missing presignedUrl or recordId')
+      }
+
+      await uploadFileToPresignedUrl({
+        presignedUrl: presignedData.presignedUrl,
+        file,
+        fileType: file.type,
+      })
+      // End save pdf document
+
+      // Merge metadata: required metadata + additional metadata
+      const requiredMetadataValues: Record<string, unknown> = {}
+      for (const field of requiredMetadata) {
+        if (field.key) {
+          requiredMetadataValues[field.key] = field.value
+        }
+      }
+
+      const additionalMetadataValues: Record<string, unknown> = {}
+      for (const field of additionalMetadata) {
+        if (field.key) {
+          additionalMetadataValues[field.key] = field.value
+        }
+      }
+
+      const mergedMetadata: Record<string, unknown> = {
+        ...requiredMetadataValues,
+        ...additionalMetadataValues,
+      }
+
+      await replaceUploadedRecord(
+        {
+          recordId: presignedData.recordId,
+          fileName: presignedData.fileName,
+          fileType: presignedData.fileType,
+          fileExtension: presignedData.fileExtension,
+          fileSize: presignedData.fileSize,
+          folderId: documentData.folderId,
+          title: documentData.title,
+          recordDescription: documentData.recordDescription,
+          recordDate: documentData.recordDate,
+          unitId: documentData.unitId,
+          year: documentData.year,
+          classification: String(mergedMetadata.KLASIFIKASI_FAIL ?? ''),
+          accessLevel: documentData.accessLevel,
+          metadata: mergedMetadata,
+          recordConfig: documentData.recordConfig,
+          reason: '',
+        },
+        documentData.id
+      )
+      console.log('Success replace data')
+    } catch (error) {
+      console.error('Error replacing documents:', error)
+      console.log('Revert status')
+      if (statusChanged == true) {
+        await replaceCancelStatusRecord(documentID)
+      }
+    }
+  }
 
   useEffect(() => {
     const loadDocument = async () => {
@@ -259,6 +354,7 @@ export default function GantiDokumenIDPage() {
             dropdownUnit={dropdownUnit}
             profileDocument={profileDocument}
             accessLevel={accessLevel}
+            onSubmit={handleSubmitDokumen}
           />
         </RightSidePageLayoutWrapper>
         <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:pr-3">

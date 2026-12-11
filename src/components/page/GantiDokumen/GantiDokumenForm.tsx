@@ -22,6 +22,7 @@ export default function GantiDokumenForm({
   dropdownUnit,
   profileDocument,
   accessLevel,
+  onSubmit,
 }: DocumentDataProp) {
   // Document Field
   const existingFile: FileInfo | null = documentData
@@ -240,7 +241,7 @@ export default function GantiDokumenForm({
         </div>
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="primary-outline">Simpan Draf</Button>
+        <Button onClick={onSubmit}>Simpan dan Ganti</Button>
       </div>
     </>
   )
