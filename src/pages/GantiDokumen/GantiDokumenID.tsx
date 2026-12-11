@@ -122,7 +122,6 @@ export default function GantiDokumenIDPage() {
     try {
       await replaceStatusRecord(documentID)
       statusChanged = true
-      console.log('Status Digantikan')
 
       // Save pdf document: request presigned URL, then upload the file to S3
       const file = useUploadStore.getState().selectedFile?.rawFile
@@ -191,11 +190,9 @@ export default function GantiDokumenIDPage() {
         },
         documentData.id
       )
-      console.log('Success replace data')
     } catch (error) {
       console.error('Error replacing documents:', error)
-      console.log('Revert status')
-      if (statusChanged == true) {
+      if (statusChanged) {
         await replaceCancelStatusRecord(documentID)
       }
     }
