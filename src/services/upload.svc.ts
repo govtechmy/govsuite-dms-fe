@@ -370,7 +370,10 @@ export const replaceStatusRecord = async (
     const response = await authAxios.put(url)
     const payload = response.data?.data ?? response.data ?? {}
 
-    return payload
+    return {
+      message: String(payload.message ?? ''),
+      workflowState: String(payload.workflowState ?? ''),
+    }
   } catch (error) {
     console.error(`Error replace status to 'DIGANTIKAN' ${recordId}:`, error)
     throw error
@@ -390,7 +393,10 @@ export const replaceCancelStatusRecord = async (
     const response = await authAxios.put(url)
     const payload = response.data?.data ?? response.data ?? {}
 
-    return payload
+    return {
+      message: String(payload.message ?? ''),
+      workflowState: String(payload.workflowState ?? ''),
+    }
   } catch (error) {
     console.error(`Error replace status to 'DITERBITKAN' ${recordId}:`, error)
     throw error
