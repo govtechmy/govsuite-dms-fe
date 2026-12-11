@@ -73,13 +73,30 @@ export interface DocumentDataProp {
   onSubmit: () => Promise<void>
 }
 
+type StepResult = { status: 'success' | 'error'; message: string } | null
+type SubmitStep = 'replaceStatus' | 'presign' | 'uploadFile' | 'saveRecord'
+
+const successStep: StepResult = { status: 'success', message: 'Berjaya' }
+
+const getStepErrorMessage = (error: unknown) => {
+  const backendError = extractBackendError(error)
+  const code = backendError?.code ?? 'REPLACE_FAILED'
+  const message =
+    backendError?.message ??
+    (error instanceof Error ? error.message : 'Permintaan ganti dokumen gagal diproses.')
+  return `${code} : ${message}`
+}
+
 export default function GantiDokumenIDPage() {
   const params = useParams()
   const documentID = params.GantiDokumenID
   const [submissionProgress, setSubmissionProgress] = useState<ProgressState>(null)
-  const [submissionError, setSubmissionError] = useState<{ code: string; message: string } | null>(
-    null
-  )
+  // One result per endpoint in handleSubmitDokumen; null means the step did not run
+  const [replaceStatusStep, setReplaceStatusStep] = useState<StepResult>(null)
+  const [presignStep, setPresignStep] = useState<StepResult>(null)
+  const [uploadFileStep, setUploadFileStep] = useState<StepResult>(null)
+  const [saveRecordStep, setSaveRecordStep] = useState<StepResult>(null)
+  const [cancelStatusStep, setCancelStatusStep] = useState<StepResult>(null)
   const [documentData, setDocumentData] = useState<GantiDokumenData>({
     id: '',
     unit: '',
@@ -123,12 +140,20 @@ export default function GantiDokumenIDPage() {
   // Handle submit document
   const handleSubmitDokumen = async () => {
     if (!documentID) return
+    setReplaceStatusStep(null)
+    setPresignStep(null)
+    setUploadFileStep(null)
+    setSaveRecordStep(null)
+    setCancelStatusStep(null)
     setSubmissionProgress('loading')
     let statusChanged = false
+    let currentStep: SubmitStep = 'replaceStatus'
     try {
       await replaceStatusRecord(documentID)
       statusChanged = true
+      setReplaceStatusStep(successStep)
 
+      currentStep = 'presign'
       // Save pdf document: request presigned URL, then upload the file to S3
       const file = useUploadStore.getState().selectedFile?.rawFile
       if (!file) {
@@ -147,13 +172,18 @@ export default function GantiDokumenIDPage() {
       if (!presignedData.presignedUrl || !presignedData.recordId) {
         throw new Error('Invalid presigned response: missing presignedUrl or recordId')
       }
+      setPresignStep(successStep)
 
+      currentStep = 'uploadFile'
       await uploadFileToPresignedUrl({
         presignedUrl: presignedData.presignedUrl,
         file,
         fileType: file.type,
       })
+      setUploadFileStep(successStep)
       // End save pdf document
+
+      currentStep = 'saveRecord'
 
       // Merge metadata: required metadata + additional metadata
       const requiredMetadataValues: Record<string, unknown> = {}
@@ -196,16 +226,20 @@ export default function GantiDokumenIDPage() {
         },
         documentData.id
       )
+      setSaveRecordStep(successStep)
       setSubmissionProgress('success')
     } catch (error) {
       console.error('Error replacing documents:', error)
-      const backendError = extractBackendError(error)
-      setSubmissionError({
-        code: backendError?.code ?? 'REPLACE_FAILED',
-        message:
-          backendError?.message ??
-          (error instanceof Error ? error.message : 'Permintaan ganti dokumen gagal diproses.'),
-      })
+      const failedStep: StepResult = { status: 'error', message: getStepErrorMessage(error) }
+      if (currentStep === 'replaceStatus') {
+        setReplaceStatusStep(failedStep)
+      } else if (currentStep === 'presign') {
+        setPresignStep(failedStep)
+      } else if (currentStep === 'uploadFile') {
+        setUploadFileStep(failedStep)
+      } else {
+        setSaveRecordStep(failedStep)
+      }
       setSubmissionProgress('error')
 
       if (statusChanged) {
@@ -213,6 +247,7 @@ export default function GantiDokumenIDPage() {
           await replaceCancelStatusRecord(documentID)
         } catch (cancelError) {
           console.error('Error cancelling replace status:', cancelError)
+          setCancelStatusStep({ status: 'error', message: getStepErrorMessage(cancelError) })
         }
       }
     }
@@ -394,18 +429,33 @@ export default function GantiDokumenIDPage() {
             errorDescription={
               <div className="flex flex-col gap-2 items-center justify-center">
                 <div>Dokumen gagal diganti, sila cuba lagi atau hubungi pentadbir sistem.</div>
-                <div className="break-words">
-                  {submissionError?.code ?? 'REQUEST_FAILED'} :{' '}
-                  {submissionError?.message ?? 'Permintaan ganti dokumen gagal diproses.'}
-                </div>
+                <ul className="flex flex-col gap-1">
+                  {[
+                    { label: 'Tukar status rekod', result: replaceStatusStep },
+                    { label: 'Dapatkan URL muat naik', result: presignStep },
+                    { label: 'Muat naik fail', result: uploadFileStep },
+                    { label: 'Simpan rekod ganti', result: saveRecordStep },
+                    { label: 'Pulihkan status rekod"', result: cancelStatusStep },
+                  ].map((step) =>
+                    step.result === null ? null : (
+                      <li
+                        key={step.label}
+                        className={
+                          step.result.status === 'success'
+                            ? 'break-words text-txt-success'
+                            : 'break-words text-txt-danger'
+                        }
+                      >
+                        <span className="font-semibold">{step.label}:</span> {step.result.message}
+                      </li>
+                    )
+                  )}
+                </ul>
               </div>
             }
             errorButtonText="Kembali dan Cuba Lagi"
             navigateSuccess={`/ms/katalog-dokumen/${documentID}`}
-            onErrorClick={() => {
-              setSubmissionError(null)
-              setSubmissionProgress(null)
-            }}
+            onErrorClick={() => setSubmissionProgress(null)}
           />
         </div>
       )}
