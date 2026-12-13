@@ -73,10 +73,12 @@ export interface DocumentDataProp {
   onSubmit: () => Promise<void>
 }
 
-type StepResult = { status: 'success' | 'error'; message: string } | null
+type SubmissionProgressState = Exclude<ProgressState, null> | 'default'
+type StepResult = { status: 'success' | 'error'; message: string } | { status: ''; message: '' }
 type SubmitStep = 'replaceStatus' | 'presign' | 'uploadFile' | 'saveRecord'
 
 const successStep: StepResult = { status: 'success', message: 'Berjaya' }
+const emptyStep: StepResult = { status: '', message: '' }
 
 const getStepErrorMessage = (error: unknown) => {
   const backendError = extractBackendError(error)
@@ -90,13 +92,13 @@ const getStepErrorMessage = (error: unknown) => {
 export default function GantiDokumenIDPage() {
   const params = useParams()
   const documentID = params.GantiDokumenID
-  const [submissionProgress, setSubmissionProgress] = useState<ProgressState>(null)
-  // One result per endpoint in handleSubmitDokumen; null means the step did not run
-  const [replaceStatusStep, setReplaceStatusStep] = useState<StepResult>(null)
-  const [presignStep, setPresignStep] = useState<StepResult>(null)
-  const [uploadFileStep, setUploadFileStep] = useState<StepResult>(null)
-  const [saveRecordStep, setSaveRecordStep] = useState<StepResult>(null)
-  const [cancelStatusStep, setCancelStatusStep] = useState<StepResult>(null)
+  const [submissionProgress, setSubmissionProgress] = useState<SubmissionProgressState>('default')
+  // One result per endpoint in handleSubmitDokumen; emptyStep means the step did not run
+  const [replaceStatusStep, setReplaceStatusStep] = useState<StepResult>(emptyStep)
+  const [presignStep, setPresignStep] = useState<StepResult>(emptyStep)
+  const [uploadFileStep, setUploadFileStep] = useState<StepResult>(emptyStep)
+  const [saveRecordStep, setSaveRecordStep] = useState<StepResult>(emptyStep)
+  const [cancelStatusStep, setCancelStatusStep] = useState<StepResult>(emptyStep)
   const [documentData, setDocumentData] = useState<GantiDokumenData>({
     id: '',
     unit: '',
@@ -140,11 +142,11 @@ export default function GantiDokumenIDPage() {
   // Handle submit document
   const handleSubmitDokumen = async () => {
     if (!documentID) return
-    setReplaceStatusStep(null)
-    setPresignStep(null)
-    setUploadFileStep(null)
-    setSaveRecordStep(null)
-    setCancelStatusStep(null)
+    setReplaceStatusStep(emptyStep)
+    setPresignStep(emptyStep)
+    setUploadFileStep(emptyStep)
+    setSaveRecordStep(emptyStep)
+    setCancelStatusStep(emptyStep)
     setSubmissionProgress('loading')
     let statusChanged = false
     let currentStep: SubmitStep = 'replaceStatus'
@@ -392,7 +394,7 @@ export default function GantiDokumenIDPage() {
 
   return (
     <>
-      {submissionProgress === null && (
+      {submissionProgress === 'default' && (
         <div className="grid lg:grid-cols-[7fr_3fr]">
           <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:shadow-card lg:pr-6">
             {recordError && (
@@ -417,7 +419,7 @@ export default function GantiDokumenIDPage() {
         </div>
       )}
 
-      {submissionProgress !== null && (
+      {submissionProgress !== 'default' && (
         <div className="flex w-full h-full">
           <ProgressResultChecker
             progress={submissionProgress}
@@ -435,9 +437,9 @@ export default function GantiDokumenIDPage() {
                     { label: 'Dapatkan URL muat naik', result: presignStep },
                     { label: 'Muat naik fail', result: uploadFileStep },
                     { label: 'Simpan rekod ganti', result: saveRecordStep },
-                    { label: 'Pulihkan status rekod"', result: cancelStatusStep },
+                    { label: 'Pulihkan status rekod', result: cancelStatusStep },
                   ].map((step) =>
-                    step.result === null ? null : (
+                    step.result.status === '' ? null : (
                       <li
                         key={step.label}
                         className={
@@ -455,7 +457,7 @@ export default function GantiDokumenIDPage() {
             }
             errorButtonText="Kembali dan Cuba Lagi"
             navigateSuccess={`/ms/katalog-dokumen/${documentID}`}
-            onErrorClick={() => setSubmissionProgress(null)}
+            onErrorClick={() => setSubmissionProgress('default')}
           />
         </div>
       )}
