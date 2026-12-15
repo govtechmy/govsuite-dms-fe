@@ -76,11 +76,14 @@ export interface DocumentDataProp {
 type SubmissionProgressState = Exclude<ProgressState, null> | 'initial'
 
 // Submit Step
-type StepResult = { status: 'success' | 'error'; message: string } | { status: ''; message: '' }
+type SuccessStep = { status: 'success'; message: string }
+type ErrorStep = { status: 'error'; message: string }
+type EmptyStep = { status: ''; message: '' }
+type StepResult = SuccessStep | ErrorStep | EmptyStep
 type SubmitStep = 'replaceStatus' | 'presign' | 'uploadFile' | 'saveRecord'
 
-const successStep: StepResult = { status: 'success', message: 'Berjaya' }
-const emptyStep: StepResult = { status: '', message: '' }
+const successStep: SuccessStep = { status: 'success', message: 'Berjaya' }
+const emptyStep: EmptyStep = { status: '', message: '' }
 
 // Error Submit Step
 const getStepErrorMessage = (error: unknown) => {
@@ -92,7 +95,7 @@ const getStepErrorMessage = (error: unknown) => {
   return `${code} : ${message}`
 }
 
-const failedStep = (error: unknown): StepResult => ({
+const failedStep = (error: unknown): ErrorStep => ({
   status: 'error',
   message: getStepErrorMessage(error),
 })
@@ -146,9 +149,6 @@ export default function GantiDokumenIDPage() {
   const [accessLevel, setAccessLevel] = useState<AccessLevel[]>([])
   // Select Dropdown
   const [selectedUnit, setSelectedUnit] = useState<string>('')
-  // Status Progress
-  const [statusChanged, setStatusChanged] = useState<boolean>(false)
-  const [currentStep, setCurrentStep] = useState<SubmitStep>('replaceStatus')
 
   // Handle submit document
   const handleSubmitDokumen = async () => {
@@ -159,12 +159,15 @@ export default function GantiDokumenIDPage() {
     setSaveRecordStep(emptyStep)
     setCancelStatusStep(emptyStep)
     setSubmissionProgress('loading')
+    //intention to make sure it was RESET on every attempt
+    let currentStep: SubmitStep = 'replaceStatus'
+    let statusChanged = false
 
     try {
       await replaceStatusRecord(documentID)
-      setStatusChanged(true)
+      statusChanged = true
       setReplaceStatusStep(successStep)
-      setCurrentStep('presign')
+      currentStep = 'presign'
       // Save pdf document: request presigned URL, then upload the file to S3
       const file = useUploadStore.getState().selectedFile?.rawFile
       if (!file) {
@@ -185,7 +188,7 @@ export default function GantiDokumenIDPage() {
       }
       setPresignStep(successStep)
 
-      setCurrentStep('uploadFile')
+      currentStep = 'uploadFile'
       await uploadFileToPresignedUrl({
         presignedUrl: presignedData.presignedUrl,
         file,
@@ -194,7 +197,7 @@ export default function GantiDokumenIDPage() {
       setUploadFileStep(successStep)
       // End save pdf document
 
-      setCurrentStep('saveRecord')
+      currentStep = 'saveRecord'
 
       // Merge metadata: required metadata + additional metadata
       const requiredMetadataValues: Record<string, unknown> = {}
@@ -250,8 +253,8 @@ export default function GantiDokumenIDPage() {
       } else {
         setSaveRecordStep(failedStep(error))
       }
-      setSubmissionProgress('error')
 
+      // Roll back before showing the error so a retry cannot overlap the cancel
       if (statusChanged) {
         try {
           await replaceCancelStatusRecord(documentID)
@@ -260,6 +263,7 @@ export default function GantiDokumenIDPage() {
           setCancelStatusStep(failedStep(cancelError))
         }
       }
+      setSubmissionProgress('error')
     }
   }
 
@@ -464,7 +468,7 @@ export default function GantiDokumenIDPage() {
               </div>
             }
             errorButtonText="Kembali dan Cuba Lagi"
-            navigateSuccess={`/ms/katalog-dokumen/${documentID}`}
+            navigateSuccess={`/${params.lang ?? 'ms'}/katalog-dokumen/${documentID}`}
             onErrorClick={() => setSubmissionProgress('initial')}
           />
         </div>
