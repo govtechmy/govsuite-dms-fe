@@ -74,12 +74,15 @@ export interface DocumentDataProp {
 }
 
 type SubmissionProgressState = Exclude<ProgressState, null> | 'initial'
+
+// Submit Step
 type StepResult = { status: 'success' | 'error'; message: string } | { status: ''; message: '' }
 type SubmitStep = 'replaceStatus' | 'presign' | 'uploadFile' | 'saveRecord'
 
 const successStep: StepResult = { status: 'success', message: 'Berjaya' }
 const emptyStep: StepResult = { status: '', message: '' }
 
+// Error Submit Step
 const getStepErrorMessage = (error: unknown) => {
   const backendError = extractBackendError(error)
   const code = backendError?.code ?? 'REPLACE_FAILED'
@@ -88,6 +91,11 @@ const getStepErrorMessage = (error: unknown) => {
     (error instanceof Error ? error.message : 'Permintaan ganti dokumen gagal diproses.')
   return `${code} : ${message}`
 }
+
+const failedStep = (error: unknown): StepResult => ({
+  status: 'error',
+  message: getStepErrorMessage(error),
+})
 
 export default function GantiDokumenIDPage() {
   const params = useParams()
@@ -233,15 +241,14 @@ export default function GantiDokumenIDPage() {
       setSubmissionProgress('success')
     } catch (error) {
       console.error('Error replacing documents:', error)
-      const failedStep: StepResult = { status: 'error', message: getStepErrorMessage(error) }
       if (currentStep === 'replaceStatus') {
-        setReplaceStatusStep(failedStep)
+        setReplaceStatusStep(failedStep(error))
       } else if (currentStep === 'presign') {
-        setPresignStep(failedStep)
+        setPresignStep(failedStep(error))
       } else if (currentStep === 'uploadFile') {
-        setUploadFileStep(failedStep)
+        setUploadFileStep(failedStep(error))
       } else {
-        setSaveRecordStep(failedStep)
+        setSaveRecordStep(failedStep(error))
       }
       setSubmissionProgress('error')
 
@@ -250,7 +257,7 @@ export default function GantiDokumenIDPage() {
           await replaceCancelStatusRecord(documentID)
         } catch (cancelError) {
           console.error('Error cancelling replace status:', cancelError)
-          setCancelStatusStep({ status: 'error', message: getStepErrorMessage(cancelError) })
+          setCancelStatusStep(failedStep(cancelError))
         }
       }
     }
