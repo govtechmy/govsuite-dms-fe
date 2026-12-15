@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getRecordInfo } from '@/services/getRecordInfo.svc'
-import { Callout, CalloutContent, CalloutTitle } from '@govtechmy/myds-react/callout'
 import GantiDokumenForm from '@/components/page/GantiDokumen/GantiDokumenForm'
 import RightSidePageLayoutWrapper from '@/components/layout/RightSidePageLayout'
 import {
@@ -74,6 +73,7 @@ export interface DocumentDataProp {
 }
 
 type SubmissionProgressState = Exclude<ProgressState, null> | 'initial'
+type LoadStatus = 'initial' | 'loading' | 'success' | 'error'
 
 // Submit Step
 type SuccessStep = { status: 'success'; message: string }
@@ -142,6 +142,7 @@ export default function GantiDokumenIDPage() {
   })
   const [requiredMetadata, setRequiredMetadata] = useState<MetadataItem[]>([])
   const [additionalMetadata, setAdditionalMetadata] = useState<MetadataItem[]>([])
+  const [loadStatus, setLoadStatus] = useState<LoadStatus>('initial')
   const [recordError, setRecordError] = useState<string | null>(null)
   // Dropdown
   const [dropdownUnit, setDropdownUnit] = useState<DropdownUnit[]>([])
@@ -301,15 +302,18 @@ export default function GantiDokumenIDPage() {
         documentProfileName: '',
       })
       setRecordError(null)
+      setLoadStatus('loading')
       if (!documentID) {
-        return setRecordError('Tiada Dokumen ID')
+        setRecordError('Tiada Dokumen ID')
+        return setLoadStatus('error')
       }
 
       try {
         // Get mapped data
         const result = await getRecordInfo(documentID)
         if (!result.data) {
-          return setRecordError('Data tidak ditemui')
+          setRecordError('Data tidak ditemui')
+          return setLoadStatus('error')
         }
 
         const mappedData: GantiDokumenData = {
@@ -347,15 +351,18 @@ export default function GantiDokumenIDPage() {
         // Get Metadata
         const resultMetadata = await getMetadata({ recordId: documentID })
         if (!resultMetadata) {
-          return setRecordError('Metadata tidak ditemui')
+          setRecordError('Metadata tidak ditemui')
+          return setLoadStatus('error')
         }
         setRequiredMetadata(resultMetadata.requiredMetadata)
         setAdditionalMetadata(resultMetadata.additionalMetadata ?? [])
 
         setSelectedUnit(mappedData.unitId)
+        setLoadStatus('success')
       } catch (error) {
         console.error('Error fetching documents:', error)
         setRecordError('Gagal memuatkan maklumat')
+        setLoadStatus('error')
       }
     }
 
@@ -406,15 +413,32 @@ export default function GantiDokumenIDPage() {
 
   return (
     <>
-      {submissionProgress === 'initial' && (
+      {loadStatus !== 'success' && (
+        <div className="flex w-full h-full">
+          <ProgressResultChecker
+            progress={loadStatus === 'error' ? 'error' : 'loading'}
+            loadingDescription="Maklumat dokumen sedang dimuatkan"
+            errorTitle="Dokumen Gagal Dimuatkan!"
+            errorDescription={
+              <div className="flex flex-col gap-2 items-center justify-center">
+                <div>
+                  Maklumat dokumen tidak dapat dimuatkan, sila cuba lagi atau hubungi pentadbir
+                  sistem.
+                </div>
+                <div className="break-words text-txt-danger">
+                  <span className="font-semibold">Ralat:</span> {recordError}
+                </div>
+              </div>
+            }
+            errorButtonText="Kembali Ke Katalog Dokumen"
+            navigateError={`/${params.lang ?? 'ms'}/katalog-dokumen`}
+          />
+        </div>
+      )}
+
+      {loadStatus === 'success' && submissionProgress === 'initial' && (
         <div className="grid lg:grid-cols-[7fr_3fr]">
           <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:shadow-card lg:pr-6">
-            {recordError && (
-              <Callout variant="danger">
-                <CalloutTitle>Ralat Memuatkan Dokumen</CalloutTitle>
-                <CalloutContent>{recordError}</CalloutContent>
-              </Callout>
-            )}
             <GantiDokumenForm
               documentData={documentData}
               requiredMetadata={requiredMetadata}
@@ -431,7 +455,7 @@ export default function GantiDokumenIDPage() {
         </div>
       )}
 
-      {submissionProgress !== 'initial' && (
+      {loadStatus === 'success' && submissionProgress !== 'initial' && (
         <div className="flex w-full h-full">
           <ProgressResultChecker
             progress={submissionProgress}
