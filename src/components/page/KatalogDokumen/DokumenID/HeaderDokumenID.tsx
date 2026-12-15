@@ -8,10 +8,12 @@ import { useState } from 'react'
 import ModalTakDiluluskan from './ModalTakDiluluskan'
 import type { MetadataDocument } from '@/services/metadata.svc'
 import DialogMetadataInfo from './DialogMetadataInfo'
+import DialogReplaceDocument from './DialogReplaceDocument'
 import DialogKongsi from './DialogKongsi'
 import { useAuthStore } from '@/store/AuthStore'
 import { resolveUserRoles } from '@/models/userRoles'
 import { HeartIcon } from '@govtechmy/myds-react/icon'
+import { useParams } from 'react-router-dom'
 
 // rework metadata info once finalized
 interface HeaderDokumenIDProps {
@@ -59,6 +61,9 @@ export function HeaderDokumenID({
 
   const userRoles = useAuthStore((state) => state.user?.roles)
   const isPelulus = resolveUserRoles(userRoles).includes('PELULUS')
+  const isAdmin = resolveUserRoles(userRoles).includes('ADMIN')
+  const params = useParams()
+  const replaceUrl = `/${params.lang ?? 'ms'}/ganti-dokumen/${params.DokumenID}`
 
   const handleCloseTakDiluluskanModal = () => {
     setIsTakDiluluskanOpen(false)
@@ -78,6 +83,11 @@ export function HeaderDokumenID({
       <div className="relative z-10 flex w-full max-w-[1000px] flex-col gap-4 md:gap-6">
         <div className="contents flex-wrap items-center justify-between gap-3 md:flex">
           <BreadcrumbBuilder path={path} />
+          {isAdmin && status === 'DITERBITKAN' && (
+            <div className="flex flex-wrap gap-1 max-md:gap-2 max-md:[&>button]:justify-center max-md:[&>button]:whitespace-nowrap max-md:[&>button]:flex-1">
+              <DialogReplaceDocument replaceUrl={replaceUrl} />
+            </div>
+          )}
           {isPelulus && status === 'DALAM_SEMAKAN' && (
             <div className="flex flex-wrap gap-1 max-md:gap-2 max-md:[&>button]:justify-center max-md:[&>button]:whitespace-nowrap max-md:[&>button]:flex-1">
               <Button variant="danger-fill" onClick={() => setIsTakDiluluskanOpen(true)}>

@@ -12,6 +12,7 @@ import type { DocumentDataProp } from '@/pages/GantiDokumen/GantiDokumenID'
 import UploadDocument, { type FileInfo } from '@/components/shared/UploadDocument'
 import validateUploadFile from '@/utils/validateUploadFile'
 import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useUploadStore, type UploadState } from '@/store/UploadStore'
 import { DEFAULT_MAX_FILE_SIZE_MB } from '@/services/upload.svc'
 
@@ -24,6 +25,9 @@ export default function GantiDokumenForm({
   accessLevel,
   onSubmit,
 }: DocumentDataProp) {
+  const params = useParams()
+  const navigate = useNavigate()
+
   // Document Field
   const existingFile: FileInfo | null = documentData
     ? {
@@ -241,6 +245,14 @@ export default function GantiDokumenForm({
         </div>
       </div>
       <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          variant="default-outline"
+          onClick={() =>
+            navigate(`/${params.lang ?? 'ms'}/katalog-dokumen/${params.GantiDokumenID}`)
+          }
+        >
+          Batal
+        </Button>
         <Button onClick={onSubmit} disabled={uploadState !== 3}>
           Simpan dan Ganti
         </Button>
