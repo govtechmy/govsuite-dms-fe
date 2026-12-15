@@ -73,7 +73,7 @@ export interface DocumentDataProp {
   onSubmit: () => Promise<void>
 }
 
-type SubmissionProgressState = Exclude<ProgressState, null> | 'default'
+type SubmissionProgressState = Exclude<ProgressState, null> | 'initial'
 type StepResult = { status: 'success' | 'error'; message: string } | { status: ''; message: '' }
 type SubmitStep = 'replaceStatus' | 'presign' | 'uploadFile' | 'saveRecord'
 
@@ -92,7 +92,7 @@ const getStepErrorMessage = (error: unknown) => {
 export default function GantiDokumenIDPage() {
   const params = useParams()
   const documentID = params.GantiDokumenID
-  const [submissionProgress, setSubmissionProgress] = useState<SubmissionProgressState>('default')
+  const [submissionProgress, setSubmissionProgress] = useState<SubmissionProgressState>('initial')
   // One result per endpoint in handleSubmitDokumen; emptyStep means the step did not run
   const [replaceStatusStep, setReplaceStatusStep] = useState<StepResult>(emptyStep)
   const [presignStep, setPresignStep] = useState<StepResult>(emptyStep)
@@ -138,6 +138,9 @@ export default function GantiDokumenIDPage() {
   const [accessLevel, setAccessLevel] = useState<AccessLevel[]>([])
   // Select Dropdown
   const [selectedUnit, setSelectedUnit] = useState<string>('')
+  // Status Progress
+  const [statusChanged, setStatusChanged] = useState<boolean>(false)
+  const [currentStep, setCurrentStep] = useState<SubmitStep>('replaceStatus')
 
   // Handle submit document
   const handleSubmitDokumen = async () => {
@@ -148,14 +151,12 @@ export default function GantiDokumenIDPage() {
     setSaveRecordStep(emptyStep)
     setCancelStatusStep(emptyStep)
     setSubmissionProgress('loading')
-    let statusChanged = false
-    let currentStep: SubmitStep = 'replaceStatus'
+
     try {
       await replaceStatusRecord(documentID)
-      statusChanged = true
+      setStatusChanged(true)
       setReplaceStatusStep(successStep)
-
-      currentStep = 'presign'
+      setCurrentStep('presign')
       // Save pdf document: request presigned URL, then upload the file to S3
       const file = useUploadStore.getState().selectedFile?.rawFile
       if (!file) {
@@ -176,7 +177,7 @@ export default function GantiDokumenIDPage() {
       }
       setPresignStep(successStep)
 
-      currentStep = 'uploadFile'
+      setCurrentStep('uploadFile')
       await uploadFileToPresignedUrl({
         presignedUrl: presignedData.presignedUrl,
         file,
@@ -185,7 +186,7 @@ export default function GantiDokumenIDPage() {
       setUploadFileStep(successStep)
       // End save pdf document
 
-      currentStep = 'saveRecord'
+      setCurrentStep('saveRecord')
 
       // Merge metadata: required metadata + additional metadata
       const requiredMetadataValues: Record<string, unknown> = {}
@@ -394,7 +395,7 @@ export default function GantiDokumenIDPage() {
 
   return (
     <>
-      {submissionProgress === 'default' && (
+      {submissionProgress === 'initial' && (
         <div className="grid lg:grid-cols-[7fr_3fr]">
           <RightSidePageLayoutWrapper className="flex flex-col gap-6 w-full lg:shadow-card lg:pr-6">
             {recordError && (
@@ -419,7 +420,7 @@ export default function GantiDokumenIDPage() {
         </div>
       )}
 
-      {submissionProgress !== 'default' && (
+      {submissionProgress !== 'initial' && (
         <div className="flex w-full h-full">
           <ProgressResultChecker
             progress={submissionProgress}
@@ -457,7 +458,7 @@ export default function GantiDokumenIDPage() {
             }
             errorButtonText="Kembali dan Cuba Lagi"
             navigateSuccess={`/ms/katalog-dokumen/${documentID}`}
-            onErrorClick={() => setSubmissionProgress('default')}
+            onErrorClick={() => setSubmissionProgress('initial')}
           />
         </div>
       )}
