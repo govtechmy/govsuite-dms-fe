@@ -26,8 +26,9 @@
 #
 #   5. From there it runs unattended: merges 'staging' into 'main', bumps
 #      package.json's version, pushes 'main', creates + pushes the git tag,
-#      then leaves you back on 'staging'. See "What it does" below for the
-#      full breakdown.
+#      back-merges 'main' into 'staging' and 'develop' (so both carry the
+#      new version), then leaves you back on 'staging'. See "What it does"
+#      below for the full breakdown.
 #
 #   6. When it finishes, the release is live: 'main' has the new code and
 #      an annotated tag (e.g. `git show v0.0.1`) documents exactly what
@@ -47,7 +48,10 @@
 #   5. Pushes 'main'.
 #   6. Creates an annotated tag whose message lists the commits since the
 #      previous release (or "Initial release." if there isn't one yet).
-#   7. Pushes the tag, then checks out 'staging' again.
+#   7. Pushes the tag.
+#   8. Back-merges 'main' into 'staging' and pushes it.
+#   9. Back-merges 'main' into 'develop' and pushes it.
+#  10. Checks out 'staging' again.
 # ─────────────────────────────────────────
 
 set -euo pipefail
@@ -136,13 +140,26 @@ ${changes}" || error "Failed to create tag '${version}'"
   # Step 8: Push the tag so the release is visible to everyone.
   git push origin "${version}" || error "Failed to push tag '${version}' to origin"
 
-  # Step 9: Leave the repo back on 'staging', where releases are always run from.
+  # Step 9: Back-merge 'main' into 'staging' and 'develop' so both carry the
+  # version bump commit and don't drift behind 'main'.
+  local branch
+  for branch in staging develop; do
+    echo "Back-merging 'main' into '${branch}'..."
+    git checkout "${branch}"      || error "Failed to checkout '${branch}'"
+    git pull origin "${branch}"   || error "Failed to pull '${branch}' from origin"
+    git merge --no-edit main \
+      || error "Failed to merge 'main' into '${branch}'. Resolve conflicts, commit, and push '${branch}' manually (tag ${version} is already released)."
+    git push origin "${branch}"   || error "Failed to push '${branch}' to origin"
+  done
+
+  # Step 10: Leave the repo back on 'staging', where releases are always run from.
   git checkout staging || error "Failed to return to 'staging'"
 
-  # Step 10: Summarize what just happened.
+  # Step 11: Summarize what just happened.
   echo ""
   echo "Release ${version} completed successfully."
   echo "Tag: ${version}"
+  echo "'staging' and 'develop' updated from 'main'."
   if [[ -n "$prev_tag" ]]; then
     echo ""
     echo "Changes since ${prev_tag}:"
