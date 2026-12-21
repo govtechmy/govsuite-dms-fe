@@ -1,6 +1,6 @@
+name: govsuite-edge-production
 services:
   frontend:
-    profiles: ['production']
     image: govsuite-dms-fe:latest
     # govsuite-edge: the one container govsuitedms-wireguard/verify.sh allows on 0.0.0.0.
     container_name: govsuite-edge

@@ -75,7 +75,7 @@ done
 
 echo "📋 Copying deployment files..."
 cp "$SCRIPT_DIR/deploy.sh" "$DEST_DIR/"
-cp "$SCRIPT_DIR/docker-compose.yml" "$DEST_DIR/"
+cp "$SCRIPT_DIR/docker-compose.production.yml" "$DEST_DIR/"
 cp "$SCRIPT_DIR/frontend.env" "$DEST_DIR/"
 chmod +x "$DEST_DIR/deploy.sh"
 echo "✓ Files copied"

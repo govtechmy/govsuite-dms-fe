@@ -1,0 +1,18 @@
+name: govsuite-edge-development
+services:
+  frontend:
+    build:
+      context: .
+    # Separate tag and name so a local build never clobbers the deployed image
+    # or collides with govsuite-edge.
+    image: govsuite-dms-fe:dev
+    container_name: govsuite-edge-development
+    restart: unless-stopped
+    env_file: ./frontend.env
+    ports:
+      # Loopback only: same :80 as production, but not reachable from the LAN.
+      - '127.0.0.1:80:80'
+    extra_hosts:
+      # Lets BACKEND_INTERNAL_URL / STORAGE_INTERNAL_URL point at services on
+      # this machine (http://host.docker.internal:3000) on Linux as well as macOS.
+      - 'host.docker.internal:host-gateway'

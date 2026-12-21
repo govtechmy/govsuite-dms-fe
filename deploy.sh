@@ -5,11 +5,11 @@ set -euo pipefail
 #   DEPLOY_ENV=development -> plain HTTP on 0.0.0.0:80 (plan.md Phase A)
 #   DEPLOY_ENV=production  -> refused: TLS edge not implemented yet (plan.md B4)
 # Unset, a typo or any other value (prod, produciton, …) runs development, with a warning; case and spaces are ignored, so only "production" (Production, PRODUCTION, …) selects production.
-# (The compose profile is called "production"; that's only its name, not DEPLOY_ENV.)
+# (The compose file is called docker-compose.production.yml; that's only its name, not DEPLOY_ENV.)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="$SCRIPT_DIR/frontend.env"
-COMPOSE_FILE="$SCRIPT_DIR/docker-compose.yml"
+COMPOSE_FILE="$SCRIPT_DIR/docker-compose.production.yml"
 IMAGE_NAME="govsuite-dms-fe"
 IMAGE_TAG="latest"
 
@@ -65,7 +65,7 @@ if [ "$PROXY_VALUE" = "on" ] && ! grep -qE '^BACKEND_INTERNAL_URL=.+' "$ENV_FILE
 fi
 
 if [ ! -f "$COMPOSE_FILE" ]; then
-  echo "❌ Error: docker-compose.yml not found at $COMPOSE_FILE"
+  echo "❌ Error: docker-compose.production.yml not found at $COMPOSE_FILE"
   exit 1
 fi
 
@@ -98,17 +98,18 @@ docker tag "$IMAGE_NAME:$IMAGE_TAG-$ARCH" "$IMAGE_NAME:$IMAGE_TAG"
 echo "✓ Image loaded successfully"
 echo ""
 
-# Caddy is retired (../govsuitedms-caddy/RETIRED.md) and would hold port 80.
-# Its caddy_data volume is left alone until plan.md B4.
-if docker container inspect govsuite-caddy > /dev/null 2>&1; then
-  echo "🧹 Removing the retired govsuite-caddy container (it holds port 80)..."
-  docker rm -f govsuite-caddy > /dev/null
+# The compose project is now named govsuite-edge-production; a govsuite-edge left by
+# the old folder-named project would block the new one with a name conflict.
+EDGE_PROJECT=$(docker container inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' govsuite-edge 2>/dev/null || true)
+if [ -n "$EDGE_PROJECT" ] && [ "$EDGE_PROJECT" != "govsuite-edge-production" ]; then
+  echo "🧹 Removing govsuite-edge from the old '$EDGE_PROJECT' compose project..."
+  docker rm -f govsuite-edge > /dev/null
 fi
 
 echo "🚀 Starting the edge with docker compose..."
 cd "$SCRIPT_DIR"
 # --force-recreate: env changes (and the old container name) need a new container.
-docker compose -f "$COMPOSE_FILE" --profile production up -d --force-recreate
+docker compose -f "$COMPOSE_FILE" up -d --force-recreate
 
 echo ""
 echo "⏳ Waiting for frontend to be healthy..."
@@ -116,7 +117,7 @@ MAX_RETRIES=30
 RETRY_COUNT=0
 
 while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
-  HEALTH_STATUS=$(docker compose -f "$COMPOSE_FILE" --profile production ps -q frontend 2>/dev/null | xargs -r docker inspect --format='{{.State.Health.Status}}' 2>/dev/null || echo "none")
+  HEALTH_STATUS=$(docker compose -f "$COMPOSE_FILE" ps -q frontend 2>/dev/null | xargs -r docker inspect --format='{{.State.Health.Status}}' 2>/dev/null || echo "none")
 
   if [ "$HEALTH_STATUS" = "healthy" ]; then
     echo "✓ Frontend is healthy"
@@ -134,16 +135,16 @@ done
 
 if [ $RETRY_COUNT -eq $MAX_RETRIES ]; then
   echo "⚠️  Timeout waiting for frontend health check, but container may still be starting"
-  echo "   Check status manually with: docker compose -f $COMPOSE_FILE --profile production ps"
+  echo "   Check status manually with: docker compose -f $COMPOSE_FILE ps"
   echo ""
   echo "Recent container logs:"
-  docker compose -f "$COMPOSE_FILE" --profile production logs --tail=50 frontend
+  docker compose -f "$COMPOSE_FILE" logs --tail=50 frontend
   exit 1
 fi
 
 echo ""
 echo "✅ Deployment complete! (DEPLOY_ENV=$DEPLOY_ENV)"
 echo ""
-docker compose -f "$COMPOSE_FILE" --profile production ps
+docker compose -f "$COMPOSE_FILE" ps
 echo ""
 echo "Edge (plain HTTP, no TLS) is available on port 80 of this server's LAN IP."
