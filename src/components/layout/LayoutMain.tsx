@@ -6,7 +6,7 @@ import FooterRahsia from './FooterRahsia'
 
 export default function LayoutMain() {
   return (
-    <div className="flex h-[100dvh] flex-col">
+    <div className="relative flex h-[100dvh] flex-col overflow-hidden">
       <div className="sticky top-0 z-50">
         <MastheadMyds />
         <NavbarMyds />

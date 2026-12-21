@@ -21,7 +21,14 @@ COPY . .
 RUN pnpm run -w build
 
 # Stage 2: Production
-FROM nginx:alpine AS production
+# alpine-slim omits the optional xslt/image-filter/njs modules (and libxslt),
+# none of which our nginx config uses. apk upgrade pulls Alpine security fixes
+# released after the base image was published. busybox and musl CVE fixes are
+# only in Alpine edge so far; drop the edge upgrade once 3.24 ships them.
+FROM nginx:alpine-slim AS production
+RUN apk upgrade --no-cache \
+  && apk upgrade --no-cache -X https://dl-cdn.alpinelinux.org/alpine/edge/main \
+    busybox busybox-binsh musl musl-utils
 
 
 # Copy built assets from build stage
