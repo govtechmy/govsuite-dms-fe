@@ -78,11 +78,11 @@ There are three setups. The same names are used in every GovSuite DMS repo:
 
 The edge runs on BM1 (WireGuard `10.8.0.1`, alongside the backend, RabbitMQ and Grafana). The backend is on BM1 and Garage on BM4 (`10.8.0.4`).
 
-| Setup       | How it runs                      | Env file                   | Compose project             | Image                         | Container                   | Port                                                       |
-| ----------- | -------------------------------- | -------------------------- | --------------------------- | ----------------------------- | --------------------------- | ---------------------------------------------------------- |
-| local       | `pnpm run dev` (Vite)            | `frontend.env.local`       | —                           | —                             | —                           | Vite dev server                                            |
-| development | `docker-compose.development.yml` | `frontend.env.development` | `govsuite-edge-development` | `govsuite-dms-fe:development` | `govsuite-edge-development` | `127.0.0.1:80`, or all interfaces if chosen when packaging |
-| production  | `docker-compose.production.yml`  | `frontend.env.production`  | `govsuite-edge-production`  | `govsuite-dms-fe:production`  | `govsuite-edge-production`  | `0.0.0.0:80`                                               |
+| Setup       | How it runs                      | Env file                   | Compose project             | Image                       | Container                   | Port                                                       |
+| ----------- | -------------------------------- | -------------------------- | --------------------------- | --------------------------- | --------------------------- | ---------------------------------------------------------- |
+| local       | `pnpm run dev` (Vite)            | `frontend.env.local`       | —                           | —                           | —                           | Vite dev server                                            |
+| development | `docker-compose.development.yml` | `frontend.env.development` | `govsuite-edge-development` | `govsuite-edge:development` | `govsuite-edge-development` | `127.0.0.1:80`, or all interfaces if chosen when packaging |
+| production  | `docker-compose.production.yml`  | `frontend.env.production`  | `govsuite-edge-production`  | `govsuite-edge:production`  | `govsuite-edge-production`  | `0.0.0.0:80`                                               |
 
 The production container was called `govsuite-edge` in older packages (see [Upgrading from an older package](#upgrading-from-an-older-package)). Both containers publish port 80, so one server runs one setup at a time.
 
@@ -132,7 +132,7 @@ Then it:
 - Uses `frontend.env.<target>`; stops if it is missing (with the `cp frontend.env.<target>.example frontend.env.<target>` hint) or empty.
 - Stops if `PROXY=ON` but `BACKEND_INTERNAL_URL` is not set.
 - Stops if `DEPLOY_ENV=production` (refused until the next production setup). Warns, without stopping, if `DEPLOY_ENV` is a typo (deploy will refuse it), if a production package has `DEPLOY_ENV=development` or unset (plain HTTP, Phase A), or if the env file still has `*.example.internal` placeholders.
-- Builds `govsuite-dms-fe:<target>-<arch>`, scans it with Docker Scout for fixable critical/high CVEs (a warning only; skipped if Scout isn't installed), and saves it as `frontend-<arch>.tar`.
+- Builds `govsuite-edge:<target>-<arch>`, scans it with Docker Scout for fixable critical/high CVEs (a warning only; skipped if Scout isn't installed), and saves it as `frontend-<arch>.tar`.
 - Clears and fills `~/Desktop/govsuite-edge-deploy-<target>-<amd|arm>` with exactly: `deploy.sh`, `docker-compose.<target>.yml`, `frontend.env.<target>`, and `frontend-<amd64|arm64>.tar`.
 
 ### Deploying
@@ -149,7 +149,7 @@ There is nothing to choose: it
 - Detects the server's architecture. If the folder holds the other architecture's tar it says so, e.g. `This package was built for amd64, but this server is arm64.` and `Re-run package-for-desktop.sh and choose arm.`
 - Checks `PROXY` / `BACKEND_INTERNAL_URL` and `DEPLOY_ENV` (see [DEPLOY_ENV vs package target](#deploy_env-vs-package-target)).
 - Stops if the other setup's container is still on the server (both use port 80); for development this includes an old `govsuite-edge`.
-- Loads the tar and tags it `govsuite-dms-fe:<target>`.
+- Loads the tar and tags it `govsuite-edge:<target>`.
 - Production only: removes `govsuite-edge`, production's container name in older packages, which would otherwise keep serving the old version and hold port 80. It also removes a container with the new name left by a different compose project.
 - Starts it with `docker compose --env-file frontend.env.<target> -f docker-compose.<target>.yml up -d --no-build --force-recreate`, waits up to 30 seconds for the health check, and prints the logs if it fails.
 - Reports the real address: production on `<server-ip>:80`; development on `127.0.0.1:80` or `<server-ip>:80`, read from the shipped compose file.
@@ -192,14 +192,13 @@ To switch a server between development and production, remove the running one fi
 
 Older packages used different names. After the first deploy with a new package, delete what is left:
 
-| Old                                                                   | Now                                                                     | What to do                                                                                                         |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `frontend.env`, `frontend.env.example`                                | `frontend.env.<setup>`, `frontend.env.<setup>.example`                  | Locally: `mv frontend.env frontend.env.local`. On servers: use the new folder                                      |
-| `~/Desktop/govsuite-fe-deploy` (both architectures)                   | `~/Desktop/govsuite-edge-deploy-<target>-<amd\|arm>` (one architecture) | Delete the old folder on the packaging machine and on the server                                                   |
-| `docker-compose.yml` (in an old server folder)                        | `docker-compose.<target>.yml`                                           | Delete it                                                                                                          |
-| Image `govsuite-dms-fe:latest`, `govsuite-dms-fe:latest-<arch>`       | `govsuite-dms-fe:production`, `govsuite-dms-fe:production-<arch>`       | `docker image rm govsuite-dms-fe:latest govsuite-dms-fe:latest-amd64 govsuite-dms-fe:latest-arm64`                 |
-| Image `govsuite-dms-fe:dev` (local builds of the development compose) | `govsuite-dms-fe:development`                                           | `docker image rm govsuite-dms-fe:dev`                                                                              |
-| Container `govsuite-edge` (production)                                | `govsuite-edge-production`                                              | Removed automatically by the first production `deploy.sh`; a development deploy refuses to start while it is there |
+| Old                                                                                     | Now                                                                          | What to do                                                                                                         |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `frontend.env`, `frontend.env.example`                                                  | `frontend.env.<setup>`, `frontend.env.<setup>.example`                       | Locally: `mv frontend.env frontend.env.local`. On servers: use the new folder                                      |
+| `~/Desktop/govsuite-fe-deploy` (both architectures)                                     | `~/Desktop/govsuite-edge-deploy-<target>-<amd\|arm>` (one architecture)      | Delete the old folder on the packaging machine and on the server                                                   |
+| `docker-compose.yml` (in an old server folder)                                          | `docker-compose.<target>.yml`                                                | Delete it                                                                                                          |
+| Images `govsuite-dms-fe:latest`, `govsuite-dms-fe:latest-<arch>`, `govsuite-dms-fe:dev` | `govsuite-edge:production`, `govsuite-edge:development` (and `-<arch>` tags) | `docker image rm $(docker images -q govsuite-dms-fe)`                                                              |
+| Container `govsuite-edge` (production)                                                  | `govsuite-edge-production`                                                   | Removed automatically by the first production `deploy.sh`; a development deploy refuses to start while it is there |
 
 **Other repos still on the old name.** These refer to `govsuite-edge` or the old package folder and are updated separately; until then:
 

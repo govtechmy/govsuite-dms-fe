@@ -9,14 +9,14 @@ set -euo pipefail
 # (Production = production). Any other value (prod, produciton, …) is refused with a
 # message to check the spelling.
 # The deploy target comes from the compose file package-for-desktop.sh shipped:
-#   docker-compose.production.yml  -> govsuite-dms-fe:production as govsuite-edge-production on 0.0.0.0:80
-#   docker-compose.development.yml -> govsuite-dms-fe:development as govsuite-edge-development on :80,
+#   docker-compose.production.yml  -> govsuite-edge:production as govsuite-edge-production on 0.0.0.0:80
+#   docker-compose.development.yml -> govsuite-edge:development as govsuite-edge-development on :80,
 #                                     localhost only or all interfaces (chosen when packaging)
 # The target and DEPLOY_ENV are independent: the target picks the compose/env file,
 # DEPLOY_ENV is the startup security gate.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-IMAGE_NAME="govsuite-dms-fe"
+IMAGE_NAME="govsuite-edge"
 
 # package-for-desktop.sh ships exactly one compose file; it decides the target.
 if [ -f "$SCRIPT_DIR/docker-compose.production.yml" ] && [ -f "$SCRIPT_DIR/docker-compose.development.yml" ]; then

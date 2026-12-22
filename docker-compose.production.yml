@@ -2,7 +2,7 @@
 name: govsuite-edge-production
 services:
   frontend:
-    image: govsuite-dms-fe:production
+    image: govsuite-edge:production
     # The only container allowed on 0.0.0.0 in the airgapped environments (was govsuite-edge;
     # govsuitedms-wireguard verify.sh and govsuitedms-pki are updated to this name separately).
     container_name: govsuite-edge-production

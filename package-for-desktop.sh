@@ -3,14 +3,14 @@ set -euo pipefail
 
 # Builds the edge (frontend nginx) image for one architecture and assembles a deploy folder
 # for the airgapped production or development environment. Interactive: no arguments.
-#   production  -> docker-compose.production.yml, govsuite-dms-fe:production, govsuite-edge-production on 0.0.0.0:80
-#   development -> docker-compose.development.yml, govsuite-dms-fe:development, govsuite-edge-development
+#   production  -> docker-compose.production.yml, govsuite-edge:production, govsuite-edge-production on 0.0.0.0:80
+#   development -> docker-compose.development.yml, govsuite-edge:development, govsuite-edge-development
 #                  on 127.0.0.1:80 or all interfaces (asked below)
 # The package target picks the compose/env file; DEPLOY_ENV (inside the env file) is the startup
 # security gate. They are independent.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-IMAGE_NAME="govsuite-dms-fe"
+IMAGE_NAME="govsuite-edge"
 
 # ask <var> <prompt-line> : reads one answer; stops if stdin closes.
 ask() {
