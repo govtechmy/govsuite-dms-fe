@@ -64,7 +64,7 @@ Never commit the env files themselves. The required `VITE_*` keys are read from 
 | `STORAGE_MAX_BODY_SIZE`    | Not `VITE_*` (deployment-only, never shipped to the browser) | Max upload body through the `/<bucket>/` proxy (`docker/nginx.proxy.conf.template`)                                                                               | No (default `105M`)                        | nginx size syntax (e.g. `105M`).                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `DEPLOY_ENV`               | Not `VITE_*` (deployment-only, never shipped to the browser) | Startup security gate (`deploy.sh`, `docker/entrypoint.sh`); not used by `pnpm run dev`                                                                           | Recommended: `development`                 | Exactly `development` or `production` (case and surrounding spaces ignored). `development`: plain HTTP on `:80` (plan.md Phase A). `production` (TLS edge, plan.md B4) is refused until the next production setup. Unset = development, with a `DEPLOYMENT ENVIRONMENT = DEVELOPMENT` warning. Any other value (a typo like `prod`) is refused: `DEPLOY_ENV='prod' is not recognised. Check the spelling: it must be exactly 'development' or 'production'.` |
 
-**Container and port:** the production container is named **`govsuite-edge`** and publishes `0.0.0.0:80` — the only container `govsuitedms-wireguard/verify.sh` allows on all interfaces. The `/<bucket>/` proxy carries presigned **uploads** only and does no auth of its own; downloads go through the backend's `GET /api/v1/record/download/:recordId`.
+**Container and port:** the production container is named **`govsuite-edge-production`** and publishes `0.0.0.0:80` — the only container allowed on all interfaces in the airgapped environments. The `/<bucket>/` proxy carries presigned **uploads** only and does no auth of its own; downloads go through the backend's `GET /api/v1/record/download/:recordId`.
 
 **Rule of thumb:** any variable prefixed `VITE_` is written into `env.js` at container startup and shipped to every browser (see `docker/entrypoint.sh`) — never put a private/internal address behind a `VITE_` prefix. `PROXY`, `DEPLOY_ENV`, `DEV_API_PROXY_TARGET`, `DEV_STORAGE_PROXY_TARGET`, `BACKEND_INTERNAL_URL`, `STORAGE_INTERNAL_URL`, `S3_BUCKET_NAME`, and `STORAGE_MAX_BODY_SIZE` are deliberately unprefixed so they stay server-side only.
 
@@ -82,9 +82,9 @@ The edge runs on BM1 (WireGuard `10.8.0.1`, alongside the backend, RabbitMQ and 
 | ----------- | -------------------------------- | -------------------------- | --------------------------- | ----------------------------- | --------------------------- | ---------------------------------------------------------- |
 | local       | `pnpm run dev` (Vite)            | `frontend.env.local`       | —                           | —                             | —                           | Vite dev server                                            |
 | development | `docker-compose.development.yml` | `frontend.env.development` | `govsuite-edge-development` | `govsuite-dms-fe:development` | `govsuite-edge-development` | `127.0.0.1:80`, or all interfaces if chosen when packaging |
-| production  | `docker-compose.production.yml`  | `frontend.env.production`  | `govsuite-edge-production`  | `govsuite-dms-fe:production`  | `govsuite-edge`             | `0.0.0.0:80`                                               |
+| production  | `docker-compose.production.yml`  | `frontend.env.production`  | `govsuite-edge-production`  | `govsuite-dms-fe:production`  | `govsuite-edge-production`  | `0.0.0.0:80`                                               |
 
-The production container keeps the name `govsuite-edge`: `govsuitedms-wireguard/verify.sh` and `govsuitedms-pki` (`EDGE_CONTAINER`) depend on it. Both containers publish port 80, so one server runs one setup at a time.
+The production container was called `govsuite-edge` in older packages (see [Upgrading from an older package](#upgrading-from-an-older-package)). Both containers publish port 80, so one server runs one setup at a time.
 
 The airgapped servers have no internet access. The image is built and packaged on a machine with internet/Docker access, carried over on a pendrive, and loaded and started entirely offline.
 
@@ -124,7 +124,7 @@ The script takes no arguments and asks, in this order (re-asking on an invalid a
 
 1. **Architecture:** `1` amd (`linux/amd64`) or `2` arm (`linux/arm64`). Only that image is built.
 2. **Deployment:** `1` production (airgapped production environment) or `2` development (airgapped testing environment).
-3. **Development only, exposure:** `1` localhost only (`127.0.0.1:80:80`) or `2` all interfaces (`80:80`). The answer is written into the **shipped** `docker-compose.development.yml` only; the repo copy stays localhost-only. `govsuitedms-wireguard/verify.sh` allows only `govsuite-edge` on `0.0.0.0`, so it flags the all-interfaces option.
+3. **Development only, exposure:** `1` localhost only (`127.0.0.1:80:80`) or `2` all interfaces (`80:80`). The answer is written into the **shipped** `docker-compose.development.yml` only; the repo copy stays localhost-only. Only the production edge may publish on `0.0.0.0` in the airgapped environments, so `govsuitedms-wireguard/verify.sh` flags the all-interfaces option.
 
 Then it:
 
@@ -147,9 +147,9 @@ There is nothing to choose: it
 - Takes the target from the compose file in the folder (stops if both are present) and reads `frontend.env.<target>` (stops if it is missing or has Windows CRLF line endings).
 - Detects the server's architecture. If the folder holds the other architecture's tar it says so, e.g. `This package was built for amd64, but this server is arm64.` and `Re-run package-for-desktop.sh and choose arm.`
 - Checks `PROXY` / `BACKEND_INTERNAL_URL` and `DEPLOY_ENV` (see [DEPLOY_ENV vs package target](#deploy_env-vs-package-target)).
-- Stops if the other setup's container is still on the server (both use port 80).
+- Stops if the other setup's container is still on the server (both use port 80); for development this includes an old `govsuite-edge`.
 - Loads the tar and tags it `govsuite-dms-fe:<target>`.
-- Removes a container with the same name left by an older compose project (for example `govsuite-edge` from the old `govsuite-fe-deploy` folder project), which would otherwise block startup and keep serving the old version.
+- Production only: removes `govsuite-edge`, production's container name in older packages, which would otherwise keep serving the old version and hold port 80. It also removes a container with the new name left by a different compose project.
 - Starts it with `docker compose --env-file frontend.env.<target> -f docker-compose.<target>.yml up -d --no-build --force-recreate`, waits up to 30 seconds for the health check, and prints the logs if it fails.
 - Reports the real address: production on `<server-ip>:80`; development on `127.0.0.1:80` or `<server-ip>:80`, read from the shipped compose file.
 
@@ -185,17 +185,17 @@ So a production package currently runs with `DEPLOY_ENV=development`.
 
 Re-run `./package-for-desktop.sh` with the same answers, copy the refreshed folder to the server, and re-run `./deploy.sh`. It loads the new image and recreates the container.
 
-To switch a server between development and production, remove the running one first (`docker rm -f govsuite-edge-development` or `docker rm -f govsuite-edge`); `deploy.sh` refuses to start while the other is present.
+To switch a server between development and production, remove the running one first (`docker rm -f govsuite-edge-development` or `docker rm -f govsuite-edge-production`); `deploy.sh` refuses to start while the other is present.
 
 ### Upgrading from an older package
 
 Older packages used different names. After the first deploy with a new package, delete what is left:
 
-| Old                                                                     | Now                                                                     | What to do                                                                                         |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `frontend.env`, `frontend.env.example`                                  | `frontend.env.<setup>`, `frontend.env.<setup>.example`                  | Locally: `mv frontend.env frontend.env.local`. On servers: use the new folder                      |
-| `~/Desktop/govsuite-fe-deploy` (both architectures)                     | `~/Desktop/govsuite-edge-deploy-<target>-<amd\|arm>` (one architecture) | Delete the old folder on the packaging machine and on the server                                   |
-| `docker-compose.yml` (in an old server folder)                          | `docker-compose.<target>.yml`                                           | Delete it                                                                                          |
-| Image `govsuite-dms-fe:latest`, `govsuite-dms-fe:latest-<arch>`         | `govsuite-dms-fe:production`, `govsuite-dms-fe:production-<arch>`       | `docker image rm govsuite-dms-fe:latest govsuite-dms-fe:latest-amd64 govsuite-dms-fe:latest-arm64` |
-| Image `govsuite-dms-fe:dev` (local builds of the development compose)   | `govsuite-dms-fe:development`                                           | `docker image rm govsuite-dms-fe:dev`                                                              |
-| Container `govsuite-edge` from the `govsuite-fe-deploy` compose project | `govsuite-edge` in `govsuite-edge-production`                           | Removed automatically by `deploy.sh`                                                               |
+| Old                                                                   | Now                                                                     | What to do                                                                                                         |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `frontend.env`, `frontend.env.example`                                | `frontend.env.<setup>`, `frontend.env.<setup>.example`                  | Locally: `mv frontend.env frontend.env.local`. On servers: use the new folder                                      |
+| `~/Desktop/govsuite-fe-deploy` (both architectures)                   | `~/Desktop/govsuite-edge-deploy-<target>-<amd\|arm>` (one architecture) | Delete the old folder on the packaging machine and on the server                                                   |
+| `docker-compose.yml` (in an old server folder)                        | `docker-compose.<target>.yml`                                           | Delete it                                                                                                          |
+| Image `govsuite-dms-fe:latest`, `govsuite-dms-fe:latest-<arch>`       | `govsuite-dms-fe:production`, `govsuite-dms-fe:production-<arch>`       | `docker image rm govsuite-dms-fe:latest govsuite-dms-fe:latest-amd64 govsuite-dms-fe:latest-arm64`                 |
+| Image `govsuite-dms-fe:dev` (local builds of the development compose) | `govsuite-dms-fe:development`                                           | `docker image rm govsuite-dms-fe:dev`                                                                              |
+| Container `govsuite-edge` (production)                                | `govsuite-edge-production`                                              | Removed automatically by the first production `deploy.sh`; a development deploy refuses to start while it is there |

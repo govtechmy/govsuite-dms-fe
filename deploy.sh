@@ -9,7 +9,7 @@ set -euo pipefail
 # (Production = production). Any other value (prod, produciton, …) is refused with a
 # message to check the spelling.
 # The deploy target comes from the compose file package-for-desktop.sh shipped:
-#   docker-compose.production.yml  -> govsuite-dms-fe:production as govsuite-edge on 0.0.0.0:80
+#   docker-compose.production.yml  -> govsuite-dms-fe:production as govsuite-edge-production on 0.0.0.0:80
 #   docker-compose.development.yml -> govsuite-dms-fe:development as govsuite-edge-development on :80,
 #                                     localhost only or all interfaces (chosen when packaging)
 # The target and DEPLOY_ENV are independent: the target picks the compose/env file,
@@ -25,8 +25,7 @@ if [ -f "$SCRIPT_DIR/docker-compose.production.yml" ] && [ -f "$SCRIPT_DIR/docke
   exit 1
 elif [ -f "$SCRIPT_DIR/docker-compose.production.yml" ]; then
   TARGET=production
-  # govsuite-edge: govsuitedms-wireguard/verify.sh and govsuitedms-pki depend on this name.
-  CONTAINER_NAME="govsuite-edge"
+  CONTAINER_NAME="govsuite-edge-production"
 elif [ -f "$SCRIPT_DIR/docker-compose.development.yml" ]; then
   TARGET=development
   CONTAINER_NAME="govsuite-edge-development"
@@ -147,12 +146,15 @@ else
 fi
 
 # Both setups publish port 80, so one server runs one setup at a time.
-if [ "$TARGET" = "production" ]; then OTHER_CONTAINER="govsuite-edge-development"; else OTHER_CONTAINER="govsuite-edge"; fi
-if docker container inspect "$OTHER_CONTAINER" > /dev/null 2>&1; then
-  echo "❌ Error: $OTHER_CONTAINER is still on this server and would hold port 80"
-  echo "   Remove it first with: docker rm -f $OTHER_CONTAINER"
-  exit 1
-fi
+# (govsuite-edge is production's name in older packages.)
+if [ "$TARGET" = "production" ]; then OTHER_CONTAINERS="govsuite-edge-development"; else OTHER_CONTAINERS="govsuite-edge-production govsuite-edge"; fi
+for OTHER_CONTAINER in $OTHER_CONTAINERS; do
+  if docker container inspect "$OTHER_CONTAINER" > /dev/null 2>&1; then
+    echo "❌ Error: $OTHER_CONTAINER is still on this server and would hold port 80"
+    echo "   Remove it first with: docker rm -f $OTHER_CONTAINER"
+    exit 1
+  fi
+done
 
 echo "✓ All prerequisites met (DEPLOY_ENV=$DEPLOY_ENV, edge on $EDGE_ADDRESS)"
 echo ""
@@ -163,9 +165,15 @@ docker tag "$IMAGE_NAME:$IMAGE_TAG-$ARCH" "$IMAGE_NAME:$IMAGE_TAG"
 echo "✓ Image loaded successfully"
 echo ""
 
-# A container with the same name left by an older compose project (the folder-named project,
-# or govsuite-edge-production before it was named) would block the new one with a name conflict
-# and keep serving the old version on port 80.
+# Older packages ran production as "govsuite-edge"; left running, it would keep serving the old
+# version and hold port 80.
+if [ "$TARGET" = "production" ] && docker container inspect govsuite-edge > /dev/null 2>&1; then
+  echo "🧹 Removing govsuite-edge left by an older package (now $CONTAINER_NAME)..."
+  docker rm -f govsuite-edge > /dev/null
+fi
+
+# A container with the same name left by an older compose project would block the new one
+# with a name conflict.
 OLD_PROJECT=$(docker container inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$CONTAINER_NAME" 2>/dev/null || true)
 if docker container inspect "$CONTAINER_NAME" > /dev/null 2>&1 && [ "$OLD_PROJECT" != "$COMPOSE_PROJECT" ]; then
   echo "🧹 Removing $CONTAINER_NAME from the old '${OLD_PROJECT:-(none)}' compose project..."

@@ -5,7 +5,7 @@ services:
     build:
       context: .
     # Separate tag and name so a development build never clobbers the production image
-    # or collides with govsuite-edge.
+    # or collides with govsuite-edge-production.
     image: govsuite-dms-fe:development
     container_name: govsuite-edge-development
     restart: unless-stopped

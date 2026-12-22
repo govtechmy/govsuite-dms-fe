@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Builds the edge (frontend nginx) image for one architecture and assembles a deploy folder
 # for the airgapped production or development environment. Interactive: no arguments.
-#   production  -> docker-compose.production.yml, govsuite-dms-fe:production, govsuite-edge on 0.0.0.0:80
+#   production  -> docker-compose.production.yml, govsuite-dms-fe:production, govsuite-edge-production on 0.0.0.0:80
 #   development -> docker-compose.development.yml, govsuite-dms-fe:development, govsuite-edge-development
 #                  on 127.0.0.1:80 or all interfaces (asked below)
 # The package target picks the compose/env file; DEPLOY_ENV (inside the env file) is the startup
@@ -38,7 +38,7 @@ echo ""
 
 # Ask which deployment to prepare; the answer picks the compose file, env file, image tag, and folder.
 echo "Which deployment is this package for?"
-echo "  1) production   airgapped production environment (docker-compose.production.yml, govsuite-edge on 0.0.0.0:80)"
+echo "  1) production   airgapped production environment (docker-compose.production.yml, govsuite-edge-production on 0.0.0.0:80)"
 echo "  2) development  airgapped testing environment (docker-compose.development.yml, govsuite-edge-development on port 80: localhost only or all interfaces, asked next)"
 TARGET=""
 while [ -z "$TARGET" ]; do
@@ -59,14 +59,14 @@ COMPOSE_NAME="docker-compose.$TARGET.yml"
 ENV_NAME="frontend.env.$TARGET"
 
 # Development only: ask how to publish port 80; the answer is written into the shipped compose file.
-# Production always publishes govsuite-edge on 0.0.0.0:80.
+# Production always publishes govsuite-edge-production on 0.0.0.0:80.
 EXPOSE=""
 EXPOSE_LABEL=""
 if [ "$TARGET" = "development" ]; then
   echo "How should the development edge be exposed?"
   echo "  1) localhost only  (127.0.0.1:80:80)  reachable only from the server itself"
   echo "  2) all interfaces  (80:80)            reachable at http://<server-ip>"
-  echo "     (govsuitedms-wireguard verify.sh allows only govsuite-edge on 0.0.0.0, so it will flag this)"
+  echo "     (only the production edge may publish on 0.0.0.0 in the airgapped environments; verify.sh will flag this)"
   while [ -z "$EXPOSE" ]; do
     ask CHOICE "Enter 1 or 2: "
     case "$CHOICE" in
