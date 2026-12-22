@@ -119,7 +119,7 @@ cp frontend.env.development.example frontend.env.development   # or frontend.env
 ./package-for-desktop.sh
 ```
 
-**Requirements:** Docker with the `buildx` plugin on the packaging machine, and the Docker Compose v2 plugin (`docker compose ...`) on the server.
+**Requirements:** Docker on the packaging machine, and the Docker Compose v2 plugin (`docker compose ...`) on the server.
 
 The script takes no arguments and asks, in this order (re-asking on an invalid answer, and stopping with `no answer given` if input ends):
 

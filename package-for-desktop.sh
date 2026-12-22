@@ -93,11 +93,6 @@ if ! docker ps &> /dev/null; then
   exit 1
 fi
 
-if ! docker buildx version &> /dev/null; then
-  echo "❌ Error: docker buildx is not installed or not in PATH"
-  exit 1
-fi
-
 echo "✓ Docker is available"
 echo ""
 
@@ -165,7 +160,7 @@ echo "✓ Folder ready"
 echo ""
 
 echo "🔨 Building $IMAGE_NAME:$IMAGE_TAG for linux/$ARCH..."
-docker buildx build --platform "linux/$ARCH" -t "$IMAGE_NAME:$IMAGE_TAG-$ARCH" --load "$SCRIPT_DIR"
+docker build --platform "linux/$ARCH" -f "$SCRIPT_DIR/Dockerfile" -t "$IMAGE_NAME:$IMAGE_TAG-$ARCH" "$SCRIPT_DIR"
 echo "✓ Image built and tagged as $IMAGE_NAME:$IMAGE_TAG-$ARCH"
 echo ""
 
