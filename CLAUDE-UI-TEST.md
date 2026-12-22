@@ -6,13 +6,13 @@ This file is a runbook for Claude only: before any UI test in Claude in Chrome, 
 
 ## 1. Environment
 
-| Item      | Value                                                                        |
-| --------- | ---------------------------------------------------------------------------- |
-| Start     | `docker compose -f docker-compose.development.yml up -d --build`             |
-| Container | `govsuite-edge-development` (image `govsuite-dms-fe:dev`), must be `healthy` |
-| URL       | `http://localhost` (`127.0.0.1:80`, loopback only)                           |
-| Config    | `frontend.env`, `PROXY=ON`; `BACKEND_INTERNAL_URL` = backend host            |
-| Stop      | `docker compose -f docker-compose.development.yml down`                      |
+| Item      | Value                                                                                |
+| --------- | ------------------------------------------------------------------------------------ |
+| Start     | `docker compose -f docker-compose.development.yml up -d --build`                     |
+| Container | `govsuite-edge-development` (image `govsuite-dms-fe:development`), must be `healthy` |
+| URL       | `http://localhost` (`127.0.0.1:80`, loopback only)                                   |
+| Config    | `frontend.env.development`, `PROXY=ON`; `BACKEND_INTERNAL_URL` = backend host        |
+| Stop      | `docker compose -f docker-compose.development.yml down`                              |
 
 Check before starting:
 

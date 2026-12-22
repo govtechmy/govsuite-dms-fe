@@ -2,15 +2,19 @@
 
 Malaysian government frontend application — React 19 + TypeScript + Vite, built on `@govtechmy/myds-react`.
 
-## Development
+## Local development
+
+Local means testing on your own laptop or PC with the Vite dev server (no container):
 
 ```bash
-cp frontend.env.example frontend.env   # fill in your local values (gitignored)
+cp frontend.env.local.example frontend.env.local   # fill in your local values (gitignored)
 pnpm install
 pnpm run dev
 ```
 
-When `PROXY=ON` in `frontend.env`, requests to `/api/*` made by the app are proxied by the Vite dev server to `DEV_API_PROXY_TARGET` (see [`vite.config.ts`](./vite.config.ts)), so local dev mirrors the same-origin `/api` behaviour used in production. When `PROXY` is off/unset, the dev server does not intercept `/api` at all and `VITE_API_BASE_URL` must be the backend's full URL instead.
+The dev server reads `frontend.env.local` only. If an old `frontend.env` is still there and `frontend.env.local` is not, it stops with `For local development, please use frontend.env.local: frontend.env is no longer read. Rename it with: mv frontend.env frontend.env.local`.
+
+When `PROXY=ON` in `frontend.env.local`, requests to `/api/*` made by the app are proxied by the Vite dev server to `DEV_API_PROXY_TARGET` (see [`vite.config.ts`](./vite.config.ts)), so local dev mirrors the same-origin `/api` behaviour used in production. When `PROXY` is off/unset, the dev server does not intercept `/api` at all and `VITE_API_BASE_URL` must be the backend's full URL instead.
 
 See `AGENTS.md` for project structure, conventions, and coding guidelines.
 
@@ -36,29 +40,53 @@ File uploads/downloads intentionally bypass this proxy: the backend issues a pre
 
 ## Environment variables
 
-All variables are documented in [`frontend.env.example`](./frontend.env.example), the single source of truth. Copy it to `frontend.env` (gitignored) and fill in real values — never commit `frontend.env`.
+Each setup has its own git-ignored env file, created from a tracked template that lists only the settings that setup uses:
 
-| Variable                   | Prefix rule                                                  | Where it's used                                                                                                                                                   | Required                                   | Notes                                                                                                                                                                                                                                                                                                              |
-| -------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PROXY`                    | Not `VITE_*` (deployment-only, never shipped to the browser) | Toggles the `/api` reverse proxy (`docker/entrypoint.sh`, `vite.config.ts`)                                                                                       | Recommended: `ON`                          | `ON` (case-insensitive) enables the reverse proxy. Anything else/unset disables it and reverts to direct browser→backend calls. See [Architecture](#architecture-frontend-backend-and-s3-are-separate-hosts).                                                                                                      |
-| `VITE_APP_NAME`            | `VITE_*` (public, browser-visible)                           | App display name (`index.html` title, UI)                                                                                                                         | Yes                                        | —                                                                                                                                                                                                                                                                                                                  |
-| `VITE_API_BASE_URL`        | `VITE_*` (public, browser-visible)                           | Base path for every API call (`src/services/*.svc.ts`)                                                                                                            | Yes                                        | When `PROXY=ON`: a **same-origin relative path** including the backend's own prefix, e.g. `/api/v1`, no trailing slash. When `PROXY` is off: the backend's **full public URL**, e.g. `http://10.20.51.42:3000/api/v1`.                                                                                             |
-| `VITE_EMAIL_SUPPORT`       | `VITE_*` (public, browser-visible)                           | Support contact shown in the UI                                                                                                                                   | Yes                                        | —                                                                                                                                                                                                                                                                                                                  |
-| `DEV_API_PROXY_TARGET`     | Not `VITE_*` (dev-only, never shipped to the browser)        | Vite dev server's `/api` proxy target (`vite.config.ts`)                                                                                                          | Dev only, when `PROXY=ON`                  | Backend **host:port only** (e.g. `http://localhost:3000`) — no `/api/v1` suffix; the full path is forwarded verbatim.                                                                                                                                                                                              |
-| `BACKEND_INTERNAL_URL`     | Not `VITE_*` (deployment-only, never shipped to the browser) | Frontend nginx's `/api` reverse-proxy target (`docker/nginx.proxy.conf.template`, `docker/entrypoint.sh`)                                                         | Yes, in Docker/production, when `PROXY=ON` | Backend **host:port only** on the private network (e.g. `http://10.20.51.42:3000`) — no trailing slash, no `/api/v1` suffix. The container refuses to start without it when `PROXY=ON`.                                                                                                                            |
-| `STORAGE_INTERNAL_URL`     | Not `VITE_*` (deployment-only, never shipped to the browser) | Frontend nginx's `/<bucket>/` reverse-proxy target (`docker/nginx.proxy.conf.template`); also the `Host` header for the Vite dev storage proxy (`vite.config.ts`) | Yes, in Docker, when `PROXY=ON`            | Garage's private **host:port only** (e.g. `http://10.20.51.43:3900`), no trailing slash. Must equal the backend's `S3_ENDPOINT` (backend running with `S3_PROXY=true`), because presigned URLs are signed for that exact host. The container refuses to start without it when `PROXY=ON`.                          |
-| `DEV_STORAGE_PROXY_TARGET` | Not `VITE_*` (dev-only, never shipped to the browser)        | Vite dev server's `/<bucket>/` proxy target (`vite.config.ts`)                                                                                                    | Dev only, when `PROXY=ON`                  | Garage as reachable from this machine (e.g. `http://localhost:3900`). Can differ from `STORAGE_INTERNAL_URL`, which still supplies the `Host` header.                                                                                                                                                              |
-| `S3_BUCKET_NAME`           | Not `VITE_*` (deployment-only, never shipped to the browser) | Path of the `/<bucket>/` proxy (`docker/nginx.proxy.conf.template`, `vite.config.ts`)                                                                             | No (default `dms-documents`)               | Must match the backend's bucket name.                                                                                                                                                                                                                                                                              |
-| `STORAGE_MAX_BODY_SIZE`    | Not `VITE_*` (deployment-only, never shipped to the browser) | Max upload body through the `/<bucket>/` proxy (`docker/nginx.proxy.conf.template`)                                                                               | No (default `105M`)                        | nginx size syntax (e.g. `105M`).                                                                                                                                                                                                                                                                                   |
-| `DEPLOY_ENV`               | Not `VITE_*` (deployment-only, never shipped to the browser) | Edge mode (`deploy.sh`, `docker/entrypoint.sh`)                                                                                                                   | Recommended: `development`                 | `development`: plain HTTP on `:80` (plan.md Phase A). `production` (TLS edge, plan.md B4) is refused until built. Unset or any other value (a typo like `prod`) = development, with a `DEPLOYMENT ENVIRONMENT = DEVELOPMENT` warning; only `production` (any case: `Production`, `PRODUCTION`) selects production. |
+| Setup       | Env file (git-ignored)     | Template                                                                 |
+| ----------- | -------------------------- | ------------------------------------------------------------------------ |
+| local       | `frontend.env.local`       | [`frontend.env.local.example`](./frontend.env.local.example)             |
+| development | `frontend.env.development` | [`frontend.env.development.example`](./frontend.env.development.example) |
+| production  | `frontend.env.production`  | [`frontend.env.production.example`](./frontend.env.production.example)   |
 
-**Container and port:** the container is named **`govsuite-edge`** and publishes `0.0.0.0:80` — the only container `govsuitedms-wireguard/verify.sh` allows on all interfaces. The `/<bucket>/` proxy carries presigned **uploads** only and does no auth of its own; downloads go through the backend's `GET /api/v1/record/download/:recordId`.
+Never commit the env files themselves. The required `VITE_*` keys are read from `frontend.env.local.example` (`scripts/dev.mjs`); add every new `VITE_*` key to all three templates.
+
+| Variable                   | Prefix rule                                                  | Where it's used                                                                                                                                                   | Required                                   | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PROXY`                    | Not `VITE_*` (deployment-only, never shipped to the browser) | Toggles the `/api` reverse proxy (`docker/entrypoint.sh`, `vite.config.ts`)                                                                                       | Recommended: `ON`                          | `ON` (case-insensitive) enables the reverse proxy. Anything else/unset disables it and reverts to direct browser→backend calls. See [Architecture](#architecture-frontend-backend-and-s3-are-separate-hosts).                                                                                                                                                                                                                                                |
+| `VITE_APP_NAME`            | `VITE_*` (public, browser-visible)                           | App display name (`index.html` title, UI)                                                                                                                         | Yes                                        | —                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `VITE_API_BASE_URL`        | `VITE_*` (public, browser-visible)                           | Base path for every API call (`src/services/*.svc.ts`)                                                                                                            | Yes                                        | When `PROXY=ON`: a **same-origin relative path** including the backend's own prefix, e.g. `/api/v1`, no trailing slash. When `PROXY` is off: the backend's **full public URL**, e.g. `http://10.20.51.42:3000/api/v1`.                                                                                                                                                                                                                                       |
+| `VITE_EMAIL_SUPPORT`       | `VITE_*` (public, browser-visible)                           | Support contact shown in the UI                                                                                                                                   | Yes                                        | —                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `DEV_API_PROXY_TARGET`     | Not `VITE_*` (dev-only, never shipped to the browser)        | Vite dev server's `/api` proxy target (`vite.config.ts`)                                                                                                          | Dev only, when `PROXY=ON`                  | Backend **host:port only** (e.g. `http://localhost:3000`) — no `/api/v1` suffix; the full path is forwarded verbatim.                                                                                                                                                                                                                                                                                                                                        |
+| `BACKEND_INTERNAL_URL`     | Not `VITE_*` (deployment-only, never shipped to the browser) | Frontend nginx's `/api` reverse-proxy target (`docker/nginx.proxy.conf.template`, `docker/entrypoint.sh`)                                                         | Yes, in Docker/production, when `PROXY=ON` | Backend **host:port only** on the private network (e.g. `http://10.20.51.42:3000`) — no trailing slash, no `/api/v1` suffix. The container refuses to start without it when `PROXY=ON`.                                                                                                                                                                                                                                                                      |
+| `STORAGE_INTERNAL_URL`     | Not `VITE_*` (deployment-only, never shipped to the browser) | Frontend nginx's `/<bucket>/` reverse-proxy target (`docker/nginx.proxy.conf.template`); also the `Host` header for the Vite dev storage proxy (`vite.config.ts`) | Yes, in Docker, when `PROXY=ON`            | Garage's private **host:port only** (e.g. `http://10.20.51.43:3900`), no trailing slash. Must equal the backend's `S3_ENDPOINT` (backend running with `S3_PROXY=true`), because presigned URLs are signed for that exact host. The container refuses to start without it when `PROXY=ON`.                                                                                                                                                                    |
+| `DEV_STORAGE_PROXY_TARGET` | Not `VITE_*` (dev-only, never shipped to the browser)        | Vite dev server's `/<bucket>/` proxy target (`vite.config.ts`)                                                                                                    | Dev only, when `PROXY=ON`                  | Garage as reachable from this machine (e.g. `http://localhost:3900`). Can differ from `STORAGE_INTERNAL_URL`, which still supplies the `Host` header.                                                                                                                                                                                                                                                                                                        |
+| `S3_BUCKET_NAME`           | Not `VITE_*` (deployment-only, never shipped to the browser) | Path of the `/<bucket>/` proxy (`docker/nginx.proxy.conf.template`, `vite.config.ts`)                                                                             | No (default `dms-documents`)               | Must match the backend's bucket name.                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `STORAGE_MAX_BODY_SIZE`    | Not `VITE_*` (deployment-only, never shipped to the browser) | Max upload body through the `/<bucket>/` proxy (`docker/nginx.proxy.conf.template`)                                                                               | No (default `105M`)                        | nginx size syntax (e.g. `105M`).                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `DEPLOY_ENV`               | Not `VITE_*` (deployment-only, never shipped to the browser) | Startup security gate (`deploy.sh`, `docker/entrypoint.sh`); not used by `pnpm run dev`                                                                           | Recommended: `development`                 | Exactly `development` or `production` (case and surrounding spaces ignored). `development`: plain HTTP on `:80` (plan.md Phase A). `production` (TLS edge, plan.md B4) is refused until the next production setup. Unset = development, with a `DEPLOYMENT ENVIRONMENT = DEVELOPMENT` warning. Any other value (a typo like `prod`) is refused: `DEPLOY_ENV='prod' is not recognised. Check the spelling: it must be exactly 'development' or 'production'.` |
+
+**Container and port:** the production container is named **`govsuite-edge`** and publishes `0.0.0.0:80` — the only container `govsuitedms-wireguard/verify.sh` allows on all interfaces. The `/<bucket>/` proxy carries presigned **uploads** only and does no auth of its own; downloads go through the backend's `GET /api/v1/record/download/:recordId`.
 
 **Rule of thumb:** any variable prefixed `VITE_` is written into `env.js` at container startup and shipped to every browser (see `docker/entrypoint.sh`) — never put a private/internal address behind a `VITE_` prefix. `PROXY`, `DEPLOY_ENV`, `DEV_API_PROXY_TARGET`, `DEV_STORAGE_PROXY_TARGET`, `BACKEND_INTERNAL_URL`, `STORAGE_INTERNAL_URL`, `S3_BUCKET_NAME`, and `STORAGE_MAX_BODY_SIZE` are deliberately unprefixed so they stay server-side only.
 
-## Offline (pendrive) deployment
+## Setups and deployment
 
-Deployment scripts for running the containerized frontend on an **internal server with no internet access**. The Docker image is built and packaged on a machine with internet/Docker access, transferred over via pendrive, and loaded/started entirely offline on the target server — no internet access is required on the server at any point.
+There are three setups. The same names are used in every GovSuite DMS repo:
+
+- **local**: local testing on your own laptop or PC (`pnpm run dev`, see [Local development](#local-development)).
+- **development**: development testing in the airgapped testing environment.
+- **production**: the airgapped production environment, kept stable.
+
+The edge runs on BM1 (WireGuard `10.8.0.1`, alongside the backend, RabbitMQ and Grafana). The backend is on BM1 and Garage on BM4 (`10.8.0.4`).
+
+| Setup       | How it runs                      | Env file                   | Compose project             | Image                         | Container                   | Port                                                       |
+| ----------- | -------------------------------- | -------------------------- | --------------------------- | ----------------------------- | --------------------------- | ---------------------------------------------------------- |
+| local       | `pnpm run dev` (Vite)            | `frontend.env.local`       | —                           | —                             | —                           | Vite dev server                                            |
+| development | `docker-compose.development.yml` | `frontend.env.development` | `govsuite-edge-development` | `govsuite-dms-fe:development` | `govsuite-edge-development` | `127.0.0.1:80`, or all interfaces if chosen when packaging |
+| production  | `docker-compose.production.yml`  | `frontend.env.production`  | `govsuite-edge-production`  | `govsuite-dms-fe:production`  | `govsuite-edge`             | `0.0.0.0:80`                                               |
+
+The production container keeps the name `govsuite-edge`: `govsuitedms-wireguard/verify.sh` and `govsuitedms-pki` (`EDGE_CONTAINER`) depend on it. Both containers publish port 80, so one server runs one setup at a time.
+
+The airgapped servers have no internet access. The image is built and packaged on a machine with internet/Docker access, carried over on a pendrive, and loaded and started entirely offline.
 
 The container serves the built app via nginx. At startup, `docker/entrypoint.sh`:
 
@@ -71,79 +99,103 @@ The container serves the built app via nginx. At startup, `docker/entrypoint.sh`
 
 | File                                | Purpose                                                                                                                                                                                                            |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `package-for-desktop.sh`            | Run on a machine **with** internet/Docker access. Builds the frontend image and assembles a ready-to-copy deploy folder on the Desktop                                                                             |
-| `deploy.sh`                         | Run on the **offline target server**. Loads the image and starts the container, no internet needed                                                                                                                 |
-| `docker-compose.production.yml`     | Compose project `govsuite-edge-production`: the deployed `frontend` service (`govsuite-edge`, `0.0.0.0:80`); used by `deploy.sh`                                                                                   |
-| `docker-compose.development.yml`    | Compose project `govsuite-edge-development`: builds the image from source and serves it on `127.0.0.1:80` (see [Local Docker build](#local-docker-build))                                                          |
+| `package-for-desktop.sh`            | Run on a machine **with** internet/Docker access. Asks the architecture and the deployment, builds the image and assembles a ready-to-copy deploy folder on the Desktop                                            |
+| `deploy.sh`                         | Run on the **airgapped server**. Loads the image and starts it with whichever compose file was packaged; nothing to choose                                                                                         |
+| `docker-compose.development.yml`    | Development: project `govsuite-edge-development`, container `govsuite-edge-development` on `127.0.0.1:80`, reads `frontend.env.development`                                                                        |
+| `docker-compose.production.yml`     | Production: project `govsuite-edge-production`, container `govsuite-edge` on `0.0.0.0:80`, reads `frontend.env.production`                                                                                         |
 | `Dockerfile`                        | Multi-stage build: `node:24-alpine` build stage → `nginx:alpine` production stage                                                                                                                                  |
 | `docker/entrypoint.sh`              | Runtime startup script — renders `env.js` and the nginx config (see above), validates it, then starts nginx                                                                                                        |
 | `docker/nginx.proxy.conf.template`  | nginx config used when `PROXY=ON`: serves the static app, reverse-proxies `/api/*` to `BACKEND_INTERNAL_URL` and `/<bucket>/*` (presigned uploads) to `STORAGE_INTERNAL_URL`, SPA fallback, security headers, gzip |
 | `docker/nginx.direct.conf.template` | nginx config used when `PROXY` is off/unset: static app + SPA fallback only, no `/api` or storage handling                                                                                                         |
-| `frontend.env.example`              | Template for environment variables — `VITE_*` values (public, shipped to the browser) plus deployment-only values like `PROXY`/`BACKEND_INTERNAL_URL`/`STORAGE_INTERNAL_URL`                                       |
-| `frontend.env`                      | Your actual values (gitignored, created by you)                                                                                                                                                                    |
+| `CLAUDE-DEPLOY-TEST.md`             | Runbook to test packaging and deploy (fake `docker` cases plus a real local run)                                                                                                                                   |
 
-### Setup
+### Packaging
 
-Before running `package-for-desktop.sh`, create your environment file from the template if you haven't already:
+On a machine with internet/Docker access, create the env file for the target from its template, fill it in, then run the packaging script:
 
 ```bash
-cp frontend.env.example frontend.env
+cp frontend.env.development.example frontend.env.development   # or frontend.env.production
+./package-for-desktop.sh
 ```
 
-Then edit `frontend.env` with the correct values for the target environment (API base path, app name, support email, backend address, etc) — see the [Environment variables](#environment-variables) table above. When `PROXY=ON`, both `package-for-desktop.sh` and `deploy.sh` verify that `BACKEND_INTERNAL_URL` is also set in `frontend.env`, and exit immediately with a clear error if it's missing, before doing any build or deploy work.
+**Requirements:** Docker with the `buildx` plugin on the packaging machine, and the Docker Compose v2 plugin (`docker compose ...`) on the server.
 
-**Requirements:** Docker with the `buildx` plugin (for building the image), and the Docker Compose v2 plugin (`docker compose ...`), on both the machine running `package-for-desktop.sh` and the target server.
+The script takes no arguments and asks, in this order (re-asking on an invalid answer, and stopping with `no answer given` if input ends):
 
-### Deployment flow
+1. **Architecture:** `1` amd (`linux/amd64`) or `2` arm (`linux/arm64`). Only that image is built.
+2. **Deployment:** `1` production (airgapped production environment) or `2` development (airgapped testing environment).
+3. **Development only, exposure:** `1` localhost only (`127.0.0.1:80:80`) or `2` all interfaces (`80:80`). The answer is written into the **shipped** `docker-compose.development.yml` only; the repo copy stays localhost-only. `govsuitedms-wireguard/verify.sh` allows only `govsuite-edge` on `0.0.0.0`, so it flags the all-interfaces option.
 
-1. **On a machine with internet/Docker access**, from this repo, run:
+Then it:
 
-   ```bash
-   ./package-for-desktop.sh
-   ```
+- Uses `frontend.env.<target>`; stops if it is missing (with the `cp frontend.env.<target>.example frontend.env.<target>` hint) or empty.
+- Stops if `PROXY=ON` but `BACKEND_INTERNAL_URL` is not set.
+- Stops if `DEPLOY_ENV=production` (refused until the next production setup). Warns, without stopping, if `DEPLOY_ENV` is a typo (deploy will refuse it), if a production package has `DEPLOY_ENV=development` or unset (plain HTTP, Phase A), or if the env file still has `*.example.internal` placeholders.
+- Builds `govsuite-dms-fe:<target>-<arch>`, scans it with Docker Scout for fixable critical/high CVEs (a warning only; skipped if Scout isn't installed), and saves it as `frontend-<arch>.tar`.
+- Clears and fills `~/Desktop/govsuite-edge-deploy-<target>-<amd|arm>` with exactly: `deploy.sh`, `docker-compose.<target>.yml`, `frontend.env.<target>`, and `frontend-<amd64|arm64>.tar`.
 
-   This:
-   - Verifies `frontend.env` exists, and if `PROXY=ON`, that `BACKEND_INTERNAL_URL` is also set
-   - Builds the image for **both** `amd64` and `arm64` using `docker buildx`
-   - Scans each image with `docker scout cves --only-fixed` and prints any fixable CRITICAL/HIGH severity CVEs found (informational only — does not block packaging; skipped with a warning if `docker scout` isn't installed)
-   - Saves each image as `frontend-amd64.tar` and `frontend-arm64.tar`
-   - Copies `deploy.sh`, `docker-compose.production.yml`, `frontend.env`, and both tars into `~/Desktop/govsuite-fe-deploy`
+### Deploying
 
-   > Building both architectures roughly doubles the build time on the build machine, and the deploy folder ends up with two tars instead of one. In exchange, the resulting folder can be deployed to a server of either architecture — `deploy.sh` auto-detects the server's `uname -m` and loads only the matching tar.
+Copy the whole folder to the server (BM1) and run, inside it:
 
-2. **Copy the whole `govsuite-fe-deploy` folder** from the Desktop onto a pendrive.
+```bash
+./deploy.sh
+```
 
-3. **Copy the folder from the pendrive onto the target server** (no internet needed on the server).
+There is nothing to choose: it
 
-4. **On the target server**, inside that folder, run:
+- Takes the target from the compose file in the folder (stops if both are present) and reads `frontend.env.<target>` (stops if it is missing or has Windows CRLF line endings).
+- Detects the server's architecture. If the folder holds the other architecture's tar it says so, e.g. `This package was built for amd64, but this server is arm64.` and `Re-run package-for-desktop.sh and choose arm.`
+- Checks `PROXY` / `BACKEND_INTERNAL_URL` and `DEPLOY_ENV` (see [DEPLOY_ENV vs package target](#deploy_env-vs-package-target)).
+- Stops if the other setup's container is still on the server (both use port 80).
+- Loads the tar and tags it `govsuite-dms-fe:<target>`.
+- Removes a container with the same name left by an older compose project (for example `govsuite-edge` from the old `govsuite-fe-deploy` folder project), which would otherwise block startup and keep serving the old version.
+- Starts it with `docker compose --env-file frontend.env.<target> -f docker-compose.<target>.yml up -d --no-build --force-recreate`, waits up to 30 seconds for the health check, and prints the logs if it fails.
+- Reports the real address: production on `<server-ip>:80`; development on `127.0.0.1:80` or `<server-ip>:80`, read from the shipped compose file.
 
-   ```bash
-   ./deploy.sh
-   ```
+Ensure the backend's firewall only accepts its API port from the edge — that is what keeps the backend off the public network.
 
-   This:
-   - Verifies Docker, Docker Compose v2, `frontend.env` (including `BACKEND_INTERNAL_URL` if `PROXY=ON`), `docker-compose.production.yml`, and `frontend-<arch>.tar` are all present
-   - Detects the server's architecture and loads the matching image with `docker load`, then retags it as `govsuite-dms-fe:latest`
-   - Removes a `govsuite-edge` container left by an older compose project (deploys before the project was named `govsuite-edge-production`), which would otherwise block startup with a container-name conflict
-   - Starts the `frontend` service with `docker compose -f docker-compose.production.yml up -d --force-recreate`
-   - Polls the container's health check for up to 30 seconds until it reports `healthy`; if it times out, prints the last 50 lines of container logs to help diagnose the failure
-   - Prints the running container status; the edge serves plain HTTP (no TLS) on port 80 of the server's LAN IP
+### Development (airgapped testing environment)
 
-5. Deployment is complete — the app is running on port 80 of the server's LAN IP (`http://localhost` on the server itself). Ensure the backend VM's firewall only accepts inbound traffic on its API port from this frontend VM's private IP — that is what actually keeps the backend off the public internet.
+`frontend.env.development.example` points at the testing environment's WireGuard addresses: `BACKEND_INTERNAL_URL=http://10.8.0.1:3000` and `STORAGE_INTERNAL_URL=http://10.8.0.4:3900`. Inside the edge container `127.0.0.1` is the container itself, so the development API must be packaged with "all interfaces" for the edge to reach it on `10.8.0.1:3000`. Development has no TLS and mounts no certificates.
 
-### Local Docker build
-
-To test the production image locally (nginx, `env.js` injection, the `/api` proxy) without packaging, use the development compose file. It builds from the working tree, tags the image `govsuite-dms-fe:dev` and runs it as `govsuite-edge-development` (container and compose project) on `http://localhost` (port 80, loopback only, so it isn't reachable from the LAN). It never touches the deployed image or container:
+To try the development container on your own machine (nginx, `env.js` injection, the `/api` proxy), build it from the working tree with a `frontend.env.development` that points at services on your machine via `host.docker.internal` (e.g. `http://host.docker.internal:3000`):
 
 ```bash
 docker compose -f docker-compose.development.yml up -d --build
 docker compose -f docker-compose.development.yml down
 ```
 
-It reads the same `frontend.env`. With `PROXY=ON`, set `BACKEND_INTERNAL_URL` (and `STORAGE_INTERNAL_URL`) to services on your machine via `host.docker.internal`, e.g. `http://host.docker.internal:3000`. For day-to-day development, `pnpm run dev` (Vite, hot reload) is still the faster loop.
+For day-to-day work, `pnpm run dev` (Vite, hot reload) is still the faster loop.
+
+### Production (airgapped production environment)
+
+`frontend.env.production.example` has `https://` upstreams with `*.example.internal` placeholder hosts; replace them before packaging. The TLS edge (plan.md B4) is not built yet, so the template sets `DEPLOY_ENV=development` and the edge serves plain HTTP on `0.0.0.0:80` until the next production setup.
+
+### DEPLOY_ENV vs package target
+
+They are independent:
+
+- The **package target** (development or production, chosen in `package-for-desktop.sh`) picks the compose file, env file, image tag, container, and package folder.
+- **`DEPLOY_ENV`** (inside the env file) is the startup security gate, checked by `deploy.sh` and again by the container (`docker/entrypoint.sh`). It must be exactly `development` or `production` (case and surrounding spaces ignored). Unset runs development with a warning; any other value is refused with `DEPLOY_ENV='<value>' in frontend.env.<target> is not recognised. Check the spelling: it must be exactly 'development' or 'production'.` `production` is refused until the TLS edge is built.
+
+So a production package currently runs with `DEPLOY_ENV=development`.
 
 ### Updating a deployment
 
-To ship a new build, re-run `./package-for-desktop.sh` on the build machine, copy the refreshed `govsuite-fe-deploy` folder to the server, and re-run `./deploy.sh` — it will load the new image, retag it, and recreate the container via `docker compose up -d --force-recreate`.
+Re-run `./package-for-desktop.sh` with the same answers, copy the refreshed folder to the server, and re-run `./deploy.sh`. It loads the new image and recreates the container.
 
-If the server's deploy folder still has an old `docker-compose.yml` (from before the split into `docker-compose.production.yml` / `docker-compose.development.yml`), it is no longer used and can be deleted.
+To switch a server between development and production, remove the running one first (`docker rm -f govsuite-edge-development` or `docker rm -f govsuite-edge`); `deploy.sh` refuses to start while the other is present.
+
+### Upgrading from an older package
+
+Older packages used different names. After the first deploy with a new package, delete what is left:
+
+| Old                                                                     | Now                                                                     | What to do                                                                                         |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `frontend.env`, `frontend.env.example`                                  | `frontend.env.<setup>`, `frontend.env.<setup>.example`                  | Locally: `mv frontend.env frontend.env.local`. On servers: use the new folder                      |
+| `~/Desktop/govsuite-fe-deploy` (both architectures)                     | `~/Desktop/govsuite-edge-deploy-<target>-<amd\|arm>` (one architecture) | Delete the old folder on the packaging machine and on the server                                   |
+| `docker-compose.yml` (in an old server folder)                          | `docker-compose.<target>.yml`                                           | Delete it                                                                                          |
+| Image `govsuite-dms-fe:latest`, `govsuite-dms-fe:latest-<arch>`         | `govsuite-dms-fe:production`, `govsuite-dms-fe:production-<arch>`       | `docker image rm govsuite-dms-fe:latest govsuite-dms-fe:latest-amd64 govsuite-dms-fe:latest-arm64` |
+| Image `govsuite-dms-fe:dev` (local builds of the development compose)   | `govsuite-dms-fe:development`                                           | `docker image rm govsuite-dms-fe:dev`                                                              |
+| Container `govsuite-edge` from the `govsuite-fe-deploy` compose project | `govsuite-edge` in `govsuite-edge-production`                           | Removed automatically by `deploy.sh`                                                               |

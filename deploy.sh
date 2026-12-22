@@ -1,17 +1,46 @@
 #!/bin/bash
 set -euo pipefail
 
-# Deploys the edge (frontend nginx) on BM1. Reads frontend.env.
-#   DEPLOY_ENV=development -> plain HTTP on 0.0.0.0:80 (plan.md Phase A)
+# Deploys the edge (frontend nginx) on BM1. Reads frontend.env.<target> (frontend.env.production
+# or frontend.env.development). Nothing to choose here: package-for-desktop.sh decided.
+#   DEPLOY_ENV=development -> plain HTTP on :80 (plan.md Phase A)
 #   DEPLOY_ENV=production  -> refused: TLS edge not implemented yet (plan.md B4)
-# Unset, a typo or any other value (prod, produciton, …) runs development, with a warning; case and spaces are ignored, so only "production" (Production, PRODUCTION, …) selects production.
-# (The compose file is called docker-compose.production.yml; that's only its name, not DEPLOY_ENV.)
+# Unset runs development, with a warning. Case and surrounding spaces are ignored
+# (Production = production). Any other value (prod, produciton, …) is refused with a
+# message to check the spelling.
+# The deploy target comes from the compose file package-for-desktop.sh shipped:
+#   docker-compose.production.yml  -> govsuite-dms-fe:production as govsuite-edge on 0.0.0.0:80
+#   docker-compose.development.yml -> govsuite-dms-fe:development as govsuite-edge-development on :80,
+#                                     localhost only or all interfaces (chosen when packaging)
+# The target and DEPLOY_ENV are independent: the target picks the compose/env file,
+# DEPLOY_ENV is the startup security gate.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="$SCRIPT_DIR/frontend.env"
-COMPOSE_FILE="$SCRIPT_DIR/docker-compose.production.yml"
 IMAGE_NAME="govsuite-dms-fe"
-IMAGE_TAG="latest"
+
+# package-for-desktop.sh ships exactly one compose file; it decides the target.
+if [ -f "$SCRIPT_DIR/docker-compose.production.yml" ] && [ -f "$SCRIPT_DIR/docker-compose.development.yml" ]; then
+  echo "❌ Error: both docker-compose.production.yml and docker-compose.development.yml are here"
+  echo "   Re-run package-for-desktop.sh and copy a fresh folder"
+  exit 1
+elif [ -f "$SCRIPT_DIR/docker-compose.production.yml" ]; then
+  TARGET=production
+  # govsuite-edge: govsuitedms-wireguard/verify.sh and govsuitedms-pki depend on this name.
+  CONTAINER_NAME="govsuite-edge"
+elif [ -f "$SCRIPT_DIR/docker-compose.development.yml" ]; then
+  TARGET=development
+  CONTAINER_NAME="govsuite-edge-development"
+else
+  echo "❌ Error: no docker-compose.production.yml or docker-compose.development.yml found in $SCRIPT_DIR"
+  echo "   Re-run package-for-desktop.sh and copy a fresh folder"
+  exit 1
+fi
+IMAGE_TAG="$TARGET"
+COMPOSE_FILE="$SCRIPT_DIR/docker-compose.$TARGET.yml"
+ENV_FILE="$SCRIPT_DIR/frontend.env.$TARGET"
+ENV_NAME="$(basename "$ENV_FILE")"
+COMPOSE_PROJECT="govsuite-edge-$TARGET"
+echo "🎯 Deploy target: $TARGET ($(basename "$COMPOSE_FILE"))"
 
 case "$(uname -m)" in
   x86_64|amd64)
@@ -46,31 +75,49 @@ fi
 
 if [ ! -f "$TAR_FILE" ]; then
   echo "❌ Error: $(basename "$TAR_FILE") not found at $TAR_FILE"
-  echo "   Make sure to copy $(basename "$TAR_FILE") to the same directory as this script"
+  # package-for-desktop.sh builds one architecture; say which one this folder holds.
+  PACKAGED_TAR=$(ls "$SCRIPT_DIR"/frontend-*.tar 2>/dev/null | head -1 || true)
+  if [ -n "$PACKAGED_TAR" ]; then
+    echo "   This package was built for $(basename "$PACKAGED_TAR" .tar | sed 's/^frontend-//'), but this server is $ARCH."
+    echo "   Re-run package-for-desktop.sh and choose ${ARCH%64}."
+  else
+    echo "   Make sure to copy $(basename "$TAR_FILE") to the same directory as this script"
+  fi
   exit 1
 fi
 
 if [ ! -f "$ENV_FILE" ]; then
-  echo "❌ Error: frontend.env not found at $ENV_FILE"
-  echo "   Copy frontend.env.example to frontend.env and fill in your values"
+  echo "❌ Error: $ENV_NAME not found at $ENV_FILE"
+  if [ -f "$SCRIPT_DIR/frontend.env" ]; then
+    echo "   frontend.env (from an older package) is no longer read. Re-run package-for-desktop.sh"
+    echo "   and copy a fresh folder, or rename it with: mv frontend.env $ENV_NAME"
+  else
+    echo "   Copy it into this folder before deploying"
+  fi
   exit 1
 fi
 
-PROXY_VALUE=$(grep -E '^PROXY=' "$ENV_FILE" | tail -n1 | cut -d'=' -f2- | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
-if [ "$PROXY_VALUE" = "on" ] && ! grep -qE '^BACKEND_INTERNAL_URL=.+' "$ENV_FILE"; then
-  echo "❌ Error: PROXY=ON but BACKEND_INTERNAL_URL is not set in $ENV_FILE"
-  echo "   The frontend reverse-proxies /api/* to this address (host:port only,"
-  echo "   e.g. http://10.20.51.42:3000). The container will not start without it."
+if grep -q $'\r' "$ENV_FILE"; then
+  echo "❌ Error: $ENV_NAME has Windows (CRLF) line endings"
+  echo "   Convert it with: sed -i 's/\r$//' $ENV_NAME"
   exit 1
 fi
 
-if [ ! -f "$COMPOSE_FILE" ]; then
-  echo "❌ Error: docker-compose.production.yml not found at $COMPOSE_FILE"
+# env_value <NAME> : reads one setting without sourcing the file.
+env_value() {
+  grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n1 | cut -d'=' -f2- | sed -E "s/^[\"']//; s/[\"']$//" || true
+}
+
+PROXY_VALUE=$(env_value PROXY | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+if [ "$PROXY_VALUE" = "on" ] && [ -z "$(env_value BACKEND_INTERNAL_URL)" ]; then
+  echo "❌ Error: PROXY=ON but BACKEND_INTERNAL_URL is not set in $ENV_NAME"
+  echo "   The frontend reverse-proxies /api/* to this address (scheme://host:port only,"
+  echo "   e.g. http://10.8.0.1:3000). The container will not start without it."
   exit 1
 fi
 
-DEPLOY_ENV=$(grep -E '^DEPLOY_ENV=' "$ENV_FILE" | tail -n1 | cut -d'=' -f2- | tr -d '[:space:]"'"'"'' || true)
-DEPLOY_ENV=$(printf '%s' "${DEPLOY_ENV:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')   # case and spaces ignored: Production = production
+# Trim only surrounding spaces, matching docker/entrypoint.sh; embedded spaces remain invalid.
+DEPLOY_ENV=$(env_value DEPLOY_ENV | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')
 case "$DEPLOY_ENV" in
   development) ;;
   "")
@@ -78,18 +125,36 @@ case "$DEPLOY_ENV" in
     DEPLOY_ENV=development
     ;;
   production)
-    echo "❌ Error: DEPLOY_ENV=production is not implemented for the edge yet (plan.md Phase B, B4)"
+    echo "❌ Error: DEPLOY_ENV=production in $ENV_NAME is not implemented for the edge yet (plan.md Phase B, B4)"
+    echo "   Set DEPLOY_ENV=development until the next production setup."
     exit 1
     ;;
   *)
-    # Typos or unknown values (e.g. prod, produciton) run as development: only the
-    # value "production" (any case; normalised above) selects production mode.
-    echo "⚠️  DEPLOY_ENV='$DEPLOY_ENV' not recognised: DEPLOYMENT ENVIRONMENT = DEVELOPMENT (no TLS)"
-    DEPLOY_ENV=development
+    echo "❌ Error: DEPLOY_ENV='$DEPLOY_ENV' in $ENV_NAME is not recognised."
+    echo "   Check the spelling: it must be exactly 'development' or 'production'."
+    exit 1
     ;;
 esac
 
-echo "✓ All prerequisites met (DEPLOY_ENV=$DEPLOY_ENV)"
+# Report where the edge will listen. Production is fixed; development comes from the shipped
+# compose file (localhost only or all interfaces, chosen when packaging).
+if [ "$TARGET" = "production" ]; then
+  EDGE_ADDRESS="<server-ip>:80 (all interfaces)"
+elif grep -q "^      - '80:80'$" "$COMPOSE_FILE"; then
+  EDGE_ADDRESS="<server-ip>:80 (all interfaces)"
+else
+  EDGE_ADDRESS="127.0.0.1:80 (localhost only)"
+fi
+
+# Both setups publish port 80, so one server runs one setup at a time.
+if [ "$TARGET" = "production" ]; then OTHER_CONTAINER="govsuite-edge-development"; else OTHER_CONTAINER="govsuite-edge"; fi
+if docker container inspect "$OTHER_CONTAINER" > /dev/null 2>&1; then
+  echo "❌ Error: $OTHER_CONTAINER is still on this server and would hold port 80"
+  echo "   Remove it first with: docker rm -f $OTHER_CONTAINER"
+  exit 1
+fi
+
+echo "✓ All prerequisites met (DEPLOY_ENV=$DEPLOY_ENV, edge on $EDGE_ADDRESS)"
 echo ""
 
 echo "📦 Loading frontend image from $TAR_FILE..."
@@ -98,53 +163,54 @@ docker tag "$IMAGE_NAME:$IMAGE_TAG-$ARCH" "$IMAGE_NAME:$IMAGE_TAG"
 echo "✓ Image loaded successfully"
 echo ""
 
-# The compose project is now named govsuite-edge-production; a govsuite-edge left by
-# the old folder-named project would block the new one with a name conflict.
-EDGE_PROJECT=$(docker container inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' govsuite-edge 2>/dev/null || true)
-if [ -n "$EDGE_PROJECT" ] && [ "$EDGE_PROJECT" != "govsuite-edge-production" ]; then
-  echo "🧹 Removing govsuite-edge from the old '$EDGE_PROJECT' compose project..."
-  docker rm -f govsuite-edge > /dev/null
+# A container with the same name left by an older compose project (the folder-named project,
+# or govsuite-edge-production before it was named) would block the new one with a name conflict
+# and keep serving the old version on port 80.
+OLD_PROJECT=$(docker container inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$CONTAINER_NAME" 2>/dev/null || true)
+if docker container inspect "$CONTAINER_NAME" > /dev/null 2>&1 && [ "$OLD_PROJECT" != "$COMPOSE_PROJECT" ]; then
+  echo "🧹 Removing $CONTAINER_NAME from the old '${OLD_PROJECT:-(none)}' compose project..."
+  docker rm -f "$CONTAINER_NAME" > /dev/null
 fi
 
 echo "🚀 Starting the edge with docker compose..."
-cd "$SCRIPT_DIR"
-# --force-recreate: env changes (and the old container name) need a new container.
-docker compose -f "$COMPOSE_FILE" up -d --force-recreate
+# --no-build: the image comes from the tar; the development file's build: section needs source.
+# --force-recreate: env changes need a new container.
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build --force-recreate
 
 echo ""
-echo "⏳ Waiting for frontend to be healthy..."
+echo "⏳ Waiting for the edge to be healthy..."
 MAX_RETRIES=30
 RETRY_COUNT=0
 
 while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
-  HEALTH_STATUS=$(docker compose -f "$COMPOSE_FILE" ps -q frontend 2>/dev/null | xargs -r docker inspect --format='{{.State.Health.Status}}' 2>/dev/null || echo "none")
+  HEALTH_STATUS=$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CONTAINER_NAME" 2>/dev/null || echo "missing")
 
   if [ "$HEALTH_STATUS" = "healthy" ]; then
-    echo "✓ Frontend is healthy"
+    echo "✓ Edge is healthy"
     break
   elif [ "$HEALTH_STATUS" = "starting" ] || [ "$HEALTH_STATUS" = "none" ]; then
     RETRY_COUNT=$((RETRY_COUNT + 1))
     echo "  Status: $HEALTH_STATUS... (attempt $RETRY_COUNT/$MAX_RETRIES)"
     sleep 1
   else
-    echo "❌ Frontend health check failed: $HEALTH_STATUS"
-    docker compose -f "$COMPOSE_FILE" logs frontend
+    echo "❌ Edge health check failed: $HEALTH_STATUS"
+    docker logs "$CONTAINER_NAME" 2>&1 || true
     exit 1
   fi
 done
 
 if [ $RETRY_COUNT -eq $MAX_RETRIES ]; then
-  echo "⚠️  Timeout waiting for frontend health check, but container may still be starting"
-  echo "   Check status manually with: docker compose -f $COMPOSE_FILE ps"
+  echo "⚠️  Timeout waiting for the edge health check, but the container may still be starting"
+  echo "   Check status manually with: docker compose --env-file $ENV_FILE -f $COMPOSE_FILE ps"
   echo ""
   echo "Recent container logs:"
-  docker compose -f "$COMPOSE_FILE" logs --tail=50 frontend
+  docker logs --tail=50 "$CONTAINER_NAME" 2>&1 || true
   exit 1
 fi
 
 echo ""
-echo "✅ Deployment complete! (DEPLOY_ENV=$DEPLOY_ENV)"
+echo "✅ Deployment complete! (target=$TARGET, DEPLOY_ENV=$DEPLOY_ENV)"
 echo ""
-docker compose -f "$COMPOSE_FILE" ps
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
 echo ""
-echo "Edge (plain HTTP, no TLS) is available on port 80 of this server's LAN IP."
+echo "Edge (plain HTTP, no TLS) is available on $EDGE_ADDRESS."

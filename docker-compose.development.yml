@@ -1,18 +1,30 @@
+# Development: testing in the airgapped testing environment. Reads frontend.env.development.
 name: govsuite-edge-development
 services:
   frontend:
     build:
       context: .
-    # Separate tag and name so a local build never clobbers the deployed image
+    # Separate tag and name so a development build never clobbers the production image
     # or collides with govsuite-edge.
-    image: govsuite-dms-fe:dev
+    image: govsuite-dms-fe:development
     container_name: govsuite-edge-development
     restart: unless-stopped
-    env_file: ./frontend.env
+    env_file: ./frontend.env.development
     ports:
       # Loopback only: same :80 as production, but not reachable from the LAN.
       - '127.0.0.1:80:80'
     extra_hosts:
-      # Lets BACKEND_INTERNAL_URL / STORAGE_INTERNAL_URL point at services on
-      # this machine (http://host.docker.internal:3000) on Linux as well as macOS.
+      # Lets BACKEND_INTERNAL_URL / STORAGE_INTERNAL_URL point at services on the
+      # host (http://host.docker.internal:3000) on Linux as well as macOS.
       - 'host.docker.internal:host-gateway'
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--spider', 'http://127.0.0.1/']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '5'

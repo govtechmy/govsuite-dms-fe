@@ -3,11 +3,18 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Vite only auto-loads files named `.env*`, so `frontend.env` must be parsed
+// Vite only auto-loads files named `.env*`, so `frontend.env.local` must be parsed
 // manually and injected into process.env before Vite resolves its own env.
 const loadFrontendEnv = (): void => {
-  const envPath = resolve(process.cwd(), 'frontend.env')
-  if (!existsSync(envPath)) return
+  const envPath = resolve(process.cwd(), 'frontend.env.local')
+  if (!existsSync(envPath)) {
+    if (existsSync(resolve(process.cwd(), 'frontend.env'))) {
+      throw new Error(
+        'For local development, please use frontend.env.local: frontend.env is no longer read. Rename it with: mv frontend.env frontend.env.local'
+      )
+    }
+    return
+  }
 
   for (const line of readFileSync(envPath, 'utf-8').split(/\r?\n/)) {
     const trimmed = line.trim()

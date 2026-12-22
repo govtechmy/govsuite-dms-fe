@@ -1,11 +1,12 @@
+# Production: the airgapped production environment (stable). Reads frontend.env.production.
 name: govsuite-edge-production
 services:
   frontend:
-    image: govsuite-dms-fe:latest
+    image: govsuite-dms-fe:production
     # govsuite-edge: the one container govsuitedms-wireguard/verify.sh allows on 0.0.0.0.
     container_name: govsuite-edge
     restart: unless-stopped
-    env_file: ./frontend.env
+    env_file: ./frontend.env.production
     ports:
       # The platform's only LAN-facing port (plan.md §1). No 443 until plan.md B4.
       - '0.0.0.0:80:80'

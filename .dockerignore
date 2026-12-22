@@ -24,6 +24,9 @@ AGENTS.md
 
 # Environment files
 *.env
+# Per-setup env files never belong in the image; package-for-desktop.sh ships them beside it.
+frontend.env
+frontend.env.*
 
 # Testing
 coverage

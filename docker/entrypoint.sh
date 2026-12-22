@@ -3,10 +3,10 @@ set -eu
 
 # DEPLOY_ENV (plan.md §2): development = plain HTTP on :80 (plan.md Phase A).
 # production (TLS on :443, plan.md B4) isn't built yet, so it's refused
-# rather than silently serving plain HTTP. Unset, a typo or any other value
-# (prod, produciton, …) runs development, with a warning; case is ignored (Production = production): only
-# "production" (any case) selects production.
-DEPLOY_ENV=$(printf '%s' "${DEPLOY_ENV:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')   # case and spaces ignored: Production = production
+# rather than silently serving plain HTTP. Unset runs development, with a warning.
+# Case and surrounding spaces are ignored (Production = production). Any other value
+# (prod, produciton, …) is refused, so a typo can never quietly disable a security gate.
+DEPLOY_ENV=$(printf '%s' "${DEPLOY_ENV:-}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')
 case "$DEPLOY_ENV" in
   development) ;;
   "") echo "⚠️  DEPLOY_ENV not set: DEPLOYMENT ENVIRONMENT = DEVELOPMENT (no TLS)" ;;
@@ -15,7 +15,8 @@ case "$DEPLOY_ENV" in
     exit 1
     ;;
   *)
-    echo "⚠️  DEPLOY_ENV='${DEPLOY_ENV}' not recognised: DEPLOYMENT ENVIRONMENT = DEVELOPMENT (no TLS)"
+    echo "DEPLOY_ENV='${DEPLOY_ENV}' is not recognised. Check the spelling: it must be exactly 'development' or 'production'." >&2
+    exit 1
     ;;
 esac
 

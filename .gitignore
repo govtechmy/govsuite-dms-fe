@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 *.env
+# Per-setup env files (frontend.env.local, .development, .production); their *.example templates are tracked.
+frontend.env.*
+!frontend.env.*.example
 
 # Editor directories and files
 .vscode/*
