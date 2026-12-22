@@ -90,10 +90,11 @@ The airgapped servers have no internet access. The image is built and packaged o
 
 The container serves the built app via nginx. At startup, `docker/entrypoint.sh`:
 
-1. Writes all `VITE_*` environment variables into `env.js`, loaded by the browser as `window.__APP_ENV__`, so the same image can be deployed with different `frontend.env` values without rebuilding.
-2. Picks a template based on `PROXY`: `docker/nginx.proxy.conf.template` (reverse-proxies `/api` to `BACKEND_INTERNAL_URL` and `/<S3_BUCKET_NAME>/` to `STORAGE_INTERNAL_URL`, substituting only its own variables — nginx's runtime variables like `$host` are left untouched) when `PROXY=ON`, otherwise `docker/nginx.direct.conf.template` (static-only, no `/api` or storage handling).
-3. Runs `nginx -t` to validate the generated config before nginx starts.
-4. Fails fast with a clear error if `PROXY=ON` but `BACKEND_INTERNAL_URL` or `STORAGE_INTERNAL_URL` is missing, rather than starting nginx with a broken proxy.
+1. Checks `DEPLOY_ENV` (see [DEPLOY_ENV vs package target](#deploy_env-vs-package-target)): a typo or `production` stops the container before nginx starts.
+2. Writes all `VITE_*` environment variables into `env.js`, loaded by the browser as `window.__APP_ENV__`, so the same image can be deployed with different `frontend.env.<target>` values without rebuilding.
+3. Picks a template based on `PROXY`: `docker/nginx.proxy.conf.template` (reverse-proxies `/api` to `BACKEND_INTERNAL_URL` and `/<S3_BUCKET_NAME>/` to `STORAGE_INTERNAL_URL`, substituting only its own variables — nginx's runtime variables like `$host` are left untouched) when `PROXY=ON`, otherwise `docker/nginx.direct.conf.template` (static-only, no `/api` or storage handling).
+4. Runs `nginx -t` to validate the generated config before nginx starts.
+5. Fails fast with a clear error if `PROXY=ON` but `BACKEND_INTERNAL_URL` or `STORAGE_INTERNAL_URL` is missing, rather than starting nginx with a broken proxy.
 
 ### Files
 
@@ -199,3 +200,9 @@ Older packages used different names. After the first deploy with a new package, 
 | Image `govsuite-dms-fe:latest`, `govsuite-dms-fe:latest-<arch>`       | `govsuite-dms-fe:production`, `govsuite-dms-fe:production-<arch>`       | `docker image rm govsuite-dms-fe:latest govsuite-dms-fe:latest-amd64 govsuite-dms-fe:latest-arm64`                 |
 | Image `govsuite-dms-fe:dev` (local builds of the development compose) | `govsuite-dms-fe:development`                                           | `docker image rm govsuite-dms-fe:dev`                                                                              |
 | Container `govsuite-edge` (production)                                | `govsuite-edge-production`                                              | Removed automatically by the first production `deploy.sh`; a development deploy refuses to start while it is there |
+
+**Other repos still on the old name.** These refer to `govsuite-edge` or the old package folder and are updated separately; until then:
+
+- `govsuitedms-wireguard/verify.sh` allows only `govsuite-edge` on `0.0.0.0`, so it reports `govsuite-edge-production` as a failure.
+- `govsuitedms-pki` reloads nginx in `EDGE_CONTAINER` (default `govsuite-edge`); run it with `EDGE_CONTAINER=govsuite-edge-production`.
+- `govsuitedms-deployment-physical-tools` (`build-all.sh`, `make-lab-env.sh`, `save-env-finalized.sh`) expects `govsuite-fe-deploy` and `frontend.env`; package and deploy the edge by hand with the steps above.
