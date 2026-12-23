@@ -124,12 +124,19 @@ export default function UploadDocument({
           <div className="border border-otl-gray-200 max-w-[217px] rounded-lg flex items-center justify-start p-2 gap-2 mt-4">
             {getFileIcon(selectedFile)}
             <div className="text-start w-full min-w-0">
-              <div className="flex gap-1">
-                <div className="flex-1 min-w-0 truncate">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div tabIndex={0} className="flex gap-1">
+                    <div className="flex-1 min-w-0 truncate">
+                      {displayFileName ? displayFileName : selectedFile?.body?.fileName}
+                    </div>
+                    <div className="shrink-0">{selectedFile?.name?.split('.').pop()}</div>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side={'top'} className='break-all'>
                   {displayFileName ? displayFileName : selectedFile?.body?.fileName}
-                </div>
-                <div>{selectedFile?.name?.split('.').pop()}</div>
-              </div>
+                </TooltipContent>
+              </Tooltip>
               <div className="text-txt-black-500 text-xs">
                 {selectedFile && selectedFile?.body?.fileSize !== undefined
                   ? formatFileSize(Number(selectedFile.body.fileSize))
