@@ -133,7 +133,7 @@ export default function UploadDocument({
                     <div className="shrink-0">{selectedFile?.name?.split('.').pop()}</div>
                   </div>
                 </TooltipTrigger>
-                <TooltipContent side={'top'} className='break-all'>
+                <TooltipContent side={'top'} className="break-all">
                   {displayFileName ? displayFileName : selectedFile?.body?.fileName}
                 </TooltipContent>
               </Tooltip>
