@@ -78,11 +78,11 @@ There are three setups. The same names are used in every GovSuite DMS repo:
 
 The edge runs on BM1 (WireGuard `10.8.0.1`, alongside the backend, RabbitMQ and Grafana). The backend is on BM1 and Garage on BM4 (`10.8.0.4`).
 
-| Setup       | How it runs                      | Env file                   | Compose project             | Image                       | Container                   | Port                                                       |
-| ----------- | -------------------------------- | -------------------------- | --------------------------- | --------------------------- | --------------------------- | ---------------------------------------------------------- |
-| local       | `pnpm run dev` (Vite)            | `frontend.env.local`       | —                           | —                           | —                           | Vite dev server                                            |
-| development | `docker-compose.development.yml` | `frontend.env.development` | `govsuite-edge-development` | `govsuite-edge:development` | `govsuite-edge-development` | `127.0.0.1:80`, or all interfaces if chosen when packaging |
-| production  | `docker-compose.production.yml`  | `frontend.env.production`  | `govsuite-edge-production`  | `govsuite-edge:production`  | `govsuite-edge-production`  | `0.0.0.0:80`                                               |
+| Setup       | How it runs                      | Env file                   | Compose project             | Image                       | Container                   | Port                                                                                         |
+| ----------- | -------------------------------- | -------------------------- | --------------------------- | --------------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
+| local       | `pnpm run dev` (Vite)            | `frontend.env.local`       | —                           | —                           | —                           | Vite dev server                                                                              |
+| development | `docker-compose.development.yml` | `frontend.env.development` | `govsuite-edge-development` | `govsuite-edge:development` | `govsuite-edge-development` | `127.0.0.1:80` (single machine) or all interfaces (multiple machines), chosen when packaging |
+| production  | `docker-compose.production.yml`  | `frontend.env.production`  | `govsuite-edge-production`  | `govsuite-edge:production`  | `govsuite-edge-production`  | `0.0.0.0:80`                                                                                 |
 
 The production container was called `govsuite-edge` in older packages (see [Upgrading from an older package](#upgrading-from-an-older-package)). Both containers publish port 80, so one server runs one setup at a time.
 
@@ -98,17 +98,19 @@ The container serves the built app via nginx. At startup, `docker/entrypoint.sh`
 
 ### Files
 
-| File                                | Purpose                                                                                                                                                                                                            |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `package-for-desktop.sh`            | Run on a machine **with** internet/Docker access. Asks the architecture and the deployment, builds the image and assembles a ready-to-copy deploy folder on the Desktop                                            |
-| `deploy.sh`                         | Run on the **airgapped server**. Loads the image and starts it with whichever compose file was packaged; nothing to choose                                                                                         |
-| `docker-compose.development.yml`    | Development: project `govsuite-edge-development`, container `govsuite-edge-development` on `127.0.0.1:80`, reads `frontend.env.development`                                                                        |
-| `docker-compose.production.yml`     | Production: project `govsuite-edge-production`, container `govsuite-edge` on `0.0.0.0:80`, reads `frontend.env.production`                                                                                         |
-| `Dockerfile`                        | Multi-stage build: `node:24-alpine` build stage → `nginx:alpine` production stage                                                                                                                                  |
-| `docker/entrypoint.sh`              | Runtime startup script — renders `env.js` and the nginx config (see above), validates it, then starts nginx                                                                                                        |
-| `docker/nginx.proxy.conf.template`  | nginx config used when `PROXY=ON`: serves the static app, reverse-proxies `/api/*` to `BACKEND_INTERNAL_URL` and `/<bucket>/*` (presigned uploads) to `STORAGE_INTERNAL_URL`, SPA fallback, security headers, gzip |
-| `docker/nginx.direct.conf.template` | nginx config used when `PROXY` is off/unset: static app + SPA fallback only, no `/api` or storage handling                                                                                                         |
-| `CLAUDE-DEPLOY-TEST.md`             | Runbook to test packaging and deploy (fake `docker` cases plus a real local run)                                                                                                                                   |
+| File                                | Purpose                                                                                                                                                                                                                           |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package-for-desktop.sh`            | Run on a machine **with** internet/Docker access. Asks the architecture, the deployment and (development only) single or multiple machines, builds and scans the image and assembles a ready-to-copy deploy folder on the Desktop |
+| `deploy.sh`                         | Run on the **airgapped server**. Loads the image and starts it with whichever compose file was packaged; nothing to choose                                                                                                        |
+| `docker-compose.development.yml`    | Development: project `govsuite-edge-development`, container `govsuite-edge-development` on `127.0.0.1:80`, reads `frontend.env.development`                                                                                       |
+| `docker-compose.production.yml`     | Production: project `govsuite-edge-production`, container `govsuite-edge-production` on `0.0.0.0:80`, reads `frontend.env.production`                                                                                             |
+| `Dockerfile`                        | Multi-stage build: `NODE_IMAGE` build stage → `NGINX_IMAGE` production stage, both pinned by tag and digest (see [Versions and CVEs](#versions-and-cves))                                                                         |
+| `cve-exceptions.txt`                | Accepted fixable CVEs, read by `package-for-desktop.sh` (see [Versions and CVEs](#versions-and-cves))                                                                                                                             |
+| `docker/entrypoint.sh`              | Runtime startup script — renders `env.js` and the nginx config (see above), validates it, then starts nginx                                                                                                                       |
+| `docker/nginx.proxy.conf.template`  | nginx config used when `PROXY=ON`: serves the static app, reverse-proxies `/api/*` to `BACKEND_INTERNAL_URL` and `/<bucket>/*` (presigned uploads) to `STORAGE_INTERNAL_URL`, SPA fallback, security headers, gzip                |
+| `docker/nginx.direct.conf.template` | nginx config used when `PROXY` is off/unset: static app + SPA fallback only, no `/api` or storage handling                                                                                                                        |
+| `CLAUDE-DEPLOY-TEST.md`             | Runbook to test packaging and deploy (fake `docker` cases plus a real local run), see [Testing](#testing)                                                                                                                         |
+| `CLAUDE-UI-TEST.md`                 | Runbook for the browser test (upload → approve → view) against a real backend, see [Testing](#testing)                                                                                                                            |
 
 ### Packaging
 
@@ -119,21 +121,21 @@ cp frontend.env.development.example frontend.env.development   # or frontend.env
 ./package-for-desktop.sh
 ```
 
-**Requirements:** Docker on the packaging machine, and the Docker Compose v2 plugin (`docker compose ...`) on the server.
+**Requirements:** Docker on the packaging machine, with internet (the build pulls the pinned base images; the CVE scanner, Grype, runs as a Docker image: nothing to install), and the Docker Compose v2 plugin (`docker compose ...`) on the server.
 
-The script takes no arguments and asks, in this order (re-asking on an invalid answer, and stopping with `no answer given` if input ends):
+Before the first question it reads the base images from the `NODE_IMAGE` and `NGINX_IMAGE` lines of the `Dockerfile` and stops if one isn't pinned by tag and digest. The script takes no arguments (any argument is refused) and asks, in this order (re-asking on an invalid answer, and stopping with `no answer given` if input ends):
 
 1. **Architecture:** `1` amd (`linux/amd64`) or `2` arm (`linux/arm64`). Only that image is built.
 2. **Deployment:** `1` production (airgapped production environment) or `2` development (airgapped testing environment).
-3. **Development only, exposure:** `1` localhost only (`127.0.0.1:80:80`) or `2` all interfaces (`80:80`). The answer is written into the **shipped** `docker-compose.development.yml` only; the repo copy stays localhost-only. Only the production edge may publish on `0.0.0.0` in the airgapped environments, so `govsuitedms-wireguard/verify.sh` flags the all-interfaces option.
+3. **Development only, single or multiple machines:** `1` single machine (the browser on this one machine, laptop or one server: published on `127.0.0.1:80` only) or `2` multiple machines (users reach the edge from other machines at `http://<server-ip>`: published on all interfaces, `80:80`). The edge is the LAN-facing service, so unlike the other repos there is no WireGuard option: multiple machines means the LAN IP. The answer is written into the **shipped** `docker-compose.development.yml` only; the repo copy stays on `127.0.0.1`. Only the production edge may publish on `0.0.0.0` in the airgapped environments, so `govsuitedms-wireguard/verify.sh` flags a development package for multiple machines. Production asks nothing: it always publishes `0.0.0.0:80`.
 
 Then it:
 
 - Uses `frontend.env.<target>`; stops if it is missing (with the `cp frontend.env.<target>.example frontend.env.<target>` hint) or empty.
 - Stops if `PROXY=ON` but `BACKEND_INTERNAL_URL` is not set.
 - Stops if `DEPLOY_ENV=production` (refused until the next production setup). Warns, without stopping, if `DEPLOY_ENV` is a typo (deploy will refuse it), if a production package has `DEPLOY_ENV=development` or unset (plain HTTP, Phase A), or if the env file still has `*.example.internal` placeholders.
-- Builds `govsuite-edge:<target>-<arch>`, scans it with Docker Scout for fixable critical/high CVEs (a warning only; skipped if Scout isn't installed), and saves it as `frontend-<arch>.tar`.
-- Clears and fills `~/Desktop/govsuite-edge-deploy-<target>-<amd|arm>` with exactly: `deploy.sh`, `docker-compose.<target>.yml`, `frontend.env.<target>`, and `frontend-<amd64|arm64>.tar`.
+- Builds `govsuite-edge:<target>-<arch>` with `docker build --platform linux/<arch>` and scans it with Grype (see [Versions and CVEs](#versions-and-cves)): a fixable critical CVE warns until release 1.0.0 (then it stops packaging), a fixable high warns, and the result goes into `images-report.txt`. Docker Scout is optional: when installed, its report and an SBOM are saved in `scan/`.
+- Clears and fills `~/Desktop/govsuite-edge-deploy-<target>-<amd|arm>` (only after the build and scan, so a failed build leaves the previous package) with exactly: `deploy.sh`, `docker-compose.<target>.yml`, `frontend.env.<target>`, `frontend-<amd64|arm64>.tar`, `images-report.txt` (what's inside and its CVE scan result) and `scan/` (Grype's findings; Scout's report and SBOM when Scout is installed).
 
 ### Deploying
 
@@ -152,13 +154,13 @@ There is nothing to choose: it
 - Loads the tar and tags it `govsuite-edge:<target>`.
 - Production only: removes `govsuite-edge`, production's container name in older packages, which would otherwise keep serving the old version and hold port 80. It also removes a container with the new name left by a different compose project.
 - Starts it with `docker compose --env-file frontend.env.<target> -f docker-compose.<target>.yml up -d --no-build --force-recreate`, waits up to 30 seconds for the health check, and prints the logs if it fails.
-- Reports the real address: production on `<server-ip>:80`; development on `127.0.0.1:80` or `<server-ip>:80`, read from the shipped compose file.
+- Reports the real address: production on `<server-ip>:80`; development on `127.0.0.1:80` (single machine) or `<server-ip>:80` (multiple machines), read from the shipped compose file.
 
 Ensure the backend's firewall only accepts its API port from the edge — that is what keeps the backend off the public network.
 
 ### Development (airgapped testing environment)
 
-`frontend.env.development.example` points at the testing environment's WireGuard addresses: `BACKEND_INTERNAL_URL=http://10.8.0.1:3000` and `STORAGE_INTERNAL_URL=http://10.8.0.4:3900`. Inside the edge container `127.0.0.1` is the container itself, so the development API must be packaged with "all interfaces" for the edge to reach it on `10.8.0.1:3000`. Development has no TLS and mounts no certificates.
+`frontend.env.development.example` points at the testing environment's WireGuard addresses: `BACKEND_INTERNAL_URL=http://10.8.0.1:3000` and `STORAGE_INTERNAL_URL=http://10.8.0.4:3900`. Inside the edge container `127.0.0.1` is the container itself, so the development API must listen on an address the container can reach (`10.8.0.1:3000`), not on `127.0.0.1` only. Development has no TLS and mounts no certificates.
 
 To try the development container on your own machine (nginx, `env.js` injection, the `/api` proxy), build it from the working tree with a `frontend.env.development` that points at services on your machine via `host.docker.internal` (e.g. `http://host.docker.internal:3000`):
 
@@ -200,8 +202,128 @@ Older packages used different names. After the first deploy with a new package, 
 | Images `govsuite-dms-fe:latest`, `govsuite-dms-fe:latest-<arch>`, `govsuite-dms-fe:dev` | `govsuite-edge:production`, `govsuite-edge:development` (and `-<arch>` tags) | `docker image rm $(docker images -q govsuite-dms-fe)`                                                              |
 | Container `govsuite-edge` (production)                                                  | `govsuite-edge-production`                                                   | Removed automatically by the first production `deploy.sh`; a development deploy refuses to start while it is there |
 
-**Other repos still on the old name.** These refer to `govsuite-edge` or the old package folder and are updated separately; until then:
+Some other repos still use the old names: see [Other repos still on the old names](#other-repos-still-on-the-old-names).
 
-- `govsuitedms-wireguard/verify.sh` allows only `govsuite-edge` on `0.0.0.0`, so it reports `govsuite-edge-production` as a failure.
-- `govsuitedms-pki` reloads nginx in `EDGE_CONTAINER` (default `govsuite-edge`); run it with `EDGE_CONTAINER=govsuite-edge-production`.
-- `govsuitedms-deployment-physical-tools` (`build-all.sh`, `make-lab-env.sh`, `save-env-finalized.sh`) expects `govsuite-fe-deploy` and `frontend.env`; package and deploy the edge by hand with the steps above.
+## Versions and CVEs
+
+### Base images
+
+Both bases are pinned in one place, the `ARG` lines at the top of the `Dockerfile` (exact tag **and** multi-arch index digest); `package-for-desktop.sh` reads them from there and stops if one isn't pinned. Only `NGINX_IMAGE` is in the shipped image; `NODE_IMAGE` builds the static files.
+
+| `ARG` in `Dockerfile` | Tag                             | Digest                 | Pinned     |
+| --------------------- | ------------------------------- | ---------------------- | ---------- |
+| `NODE_IMAGE`          | `node:24.24.0-alpine3.25`       | `sha256:deb5d6677935…` | 2026-12-24 |
+| `NGINX_IMAGE`         | `nginx:1.31.11-alpine3.24-slim` | `sha256:16e1ee2677b0…` | 2026-12-24 |
+
+There is no `apk upgrade` in the `Dockerfile`: it would pull whatever is newest at build time, so two builds of the same commit could differ (the old one also pulled `busybox` and `musl` from Alpine edge). Instead, the fixable CVEs the base still carries are fixed with **exact package versions** from the Alpine 3.24 repo, each with the CVEs it fixes:
+
+| Package                                  | Pinned version | CVEs                                                                                                    | Remove when the base ships |
+| ---------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `zlib`                                   | `1.4-r0`       | CVE-2026-4738 (critical)                                                                                | `zlib` ≥ that version      |
+| `busybox`, `busybox-binsh`, `ssl_client` | `1.37.0-r35`   | CVE-2026-140044, CVE-2026-124747, CVE-2026-38753, CVE-2026-38754, CVE-2026-38755 (high), CVE-2025-60876 | `busybox` ≥ that version   |
+
+### Last scan
+
+Grype 0.124.0, 2026-12-24, the production stage (`NGINX_IMAGE` plus the pins) on arm64 (fixable findings, each CVE counted once):
+
+| Image                                               | Critical | High  | Medium | Low   |
+| --------------------------------------------------- | -------- | ----- | ------ | ----- |
+| with `apk upgrade` + edge `busybox`/`musl` (before) | 0        | 0     | 0      | 0     |
+| without them, no pins                               | 1        | 5     | 1      | 0     |
+| **with the exact pins (now)**                       | **0**    | **0** | **0**  | **0** |
+
+amd64 wasn't scanned in this check; every package carries its own result in `images-report.txt`.
+
+### Accepted exceptions
+
+None: `cve-exceptions.txt` holds only its header. An accepted fixable CVE (no fix available in a way we can use, with a reason) goes there as one tab-separated line, `<cve> <image-part> <reason> <review-by YYYY-MM-DD>`, with image part `edge`; packaging then doesn't warn about it, and warns once its review date has passed.
+
+### How to refresh
+
+1. `docker buildx imagetools inspect node:<tag>` and `docker buildx imagetools inspect nginx:<tag>` → copy the index digest (`Digest:`).
+2. Update the `NODE_IMAGE` / `NGINX_IMAGE` line in `Dockerfile`. Same tag = a refresh; a new tag = a version bump, in its own PR with a test run ([CLAUDE-DEPLOY-TEST.md](CLAUDE-DEPLOY-TEST.md)).
+3. Run `./package-for-desktop.sh` and check `images-report.txt`. A fixable CVE that comes back: pin that package, or add an exception.
+4. Branch `hotfix/govsuitedms/refresh-bases` off `develop`, commit `hotfix : govsuitedms : refresh base image digests`, PR to `develop` with the before/after counts.
+
+**What packaging does with the scan.** Grype runs as a Docker image (`anchore/grype`, pinned by digest in `package-for-desktop.sh`; the first run downloads it and its database into the Docker volume `govsuite-grype-db`), so it needs internet on the packaging machine and nothing on the server. Docker Scout is optional: when installed, its report and an SBOM are saved in `scan/`.
+
+| Finding (fixable, not in `cve-exceptions.txt`) | Before release 1.0.0 (`CVE_GATE=warn`)                                                             | From release 1.0.0 (`CVE_GATE=stop`)                      |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| critical                                       | `⚠️ … fixable critical CVE(s) … Packaging continues … fix within 7 days`; report status `CRITICAL` | `❌ … Refresh the base … or add an exception`; no package |
+| high                                           | `⚠️ … fixable high CVE(s) …`; status `HIGH`                                                        | the same                                                  |
+| Grype can't run (offline)                      | `⚠️ no CVE scanner could run`; status `NOT-SCANNED`                                                | the same                                                  |
+
+`CVE_GATE` is one line near the top of `package-for-desktop.sh`, deliberately not an option or a question. `images-report.txt` in every package:
+
+```
+# govsuite images report v1
+repo: govsuite-dms-fe
+commit: <short hash> (clean|dirty)
+packaged: <UTC time>
+answers: arch=<amd|arm> target=<development|production> machines=<single|multiple|->
+scanners: grype 0.124.0[, scout <version>]
+cve-gate: warn
+image	base	critical	high	medium	low	excepted	status
+govsuite-edge:<target>	nginx:1.31.11-alpine3.24-slim@sha256:16e1ee2677b0…	0	0	0	0	-	OK
+result: OK
+```
+
+`machines` is `-` for production (not asked). Status (and `result`, the worst of them): `OK`, `OK-WITH-EXCEPTIONS`, `HIGH`, `CRITICAL` (only while `cve-gate: warn`), `NOT-SCANNED`.
+
+## Testing
+
+There is no unit test suite and no CI test job (the only workflow, `.github/workflows/deploy-dev.yml`, builds and deploys to AWS ECS development). Before a PR:
+
+- `pnpm run lint` (ESLint) and `pnpm run build` (`tsc -b` + `vite build`). The husky pre-commit hook also runs `prettier --check .`, `eslint .` and `tsc --noEmit`.
+- [`CLAUDE-DEPLOY-TEST.md`](CLAUDE-DEPLOY-TEST.md): Part A checks every refusal, warning, question and name of `package-for-desktop.sh` and `deploy.sh` (including the Grype scan, `images-report.txt` and `cve-exceptions.txt`) with a fake `docker`, plus the container's `DEPLOY_ENV` gate and the local env loading; Part B builds a real image and deploys it on this machine, and ends with a cleanup.
+- [`CLAUDE-UI-TEST.md`](CLAUDE-UI-TEST.md): the browser test (login, upload, approve, view) against a real backend, in Chrome.
+
+## Troubleshooting
+
+| Symptom                                                                                                              | Cause / fix                                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package-for-desktop.sh takes no arguments`                                                                          | Run it without arguments; it asks                                                                                                                                   |
+| `no answer given`                                                                                                    | Input ended (e.g. piped answers ran out); run it in a terminal                                                                                                      |
+| `Please enter 1 (…) or 2 (…)`                                                                                        | Not a valid answer; it asks again                                                                                                                                   |
+| `NODE_IMAGE '…' is not pinned` / `NGINX_IMAGE '…' is not pinned. Use <image>:<tag>@sha256:<digest>`                  | The `ARG` line in `Dockerfile` needs tag and digest ([How to refresh](#how-to-refresh))                                                                             |
+| `docker is not installed or not in PATH` / `docker daemon is not running or not accessible`                          | Install or start Docker                                                                                                                                             |
+| `docker compose (v2 plugin) is not installed`                                                                        | Install the Docker Compose v2 plugin on the server                                                                                                                  |
+| `frontend.env.<target> not found` (packaging)                                                                        | `cp frontend.env.<target>.example frontend.env.<target>` and fill it in                                                                                             |
+| `frontend.env.<target> not found` … `frontend.env (from an older package) is no longer read` (deploy)                | Copy a fresh package folder, or `mv frontend.env frontend.env.<target>`                                                                                             |
+| `frontend.env.<target> is empty`                                                                                     | Fill in the values (see the `.example` template)                                                                                                                    |
+| `frontend.env.<target> has Windows (CRLF) line endings`                                                              | `sed -i 's/\r$//' frontend.env.<target>`                                                                                                                            |
+| `PROXY=ON but BACKEND_INTERNAL_URL is not set`                                                                       | Set the backend's private `scheme://host:port` (e.g. `http://10.8.0.1:3000`), or `PROXY=OFF`                                                                        |
+| Container exits: `BACKEND_INTERNAL_URL must be set when PROXY=ON` / `STORAGE_INTERNAL_URL must be set when PROXY=ON` | Set both in `frontend.env.<target>` (see [Environment variables](#environment-variables))                                                                           |
+| `DEPLOY_ENV=production … is not built yet` / `is not implemented for the edge yet`                                   | The TLS edge (plan.md B4) isn't built: set `DEPLOY_ENV=development`                                                                                                 |
+| `DEPLOY_ENV='…' is not recognised. Check the spelling` (error in deploy and the container, warning in packaging)     | It must be exactly `development` or `production` (case and surrounding spaces ignored)                                                                              |
+| `⚠️ DEPLOY_ENV not set: DEPLOYMENT ENVIRONMENT = DEVELOPMENT`                                                        | Add `DEPLOY_ENV=development` to silence it                                                                                                                          |
+| `⚠️ this is a production package, but … DEPLOY_ENV=development`                                                      | Expected until the TLS edge is built                                                                                                                                |
+| `⚠️ … still contains one or more placeholder values (*.example.internal)`                                            | Replace the placeholder hosts with real ones                                                                                                                        |
+| `could not set the port to …80:80`                                                                                   | The repo's `docker-compose.development.yml` port line was edited; restore it (`- '127.0.0.1:80:80'`)                                                                |
+| `both docker-compose.production.yml and docker-compose.development.yml are here` / `no docker-compose…found`         | Copy a fresh package folder (one setup per folder)                                                                                                                  |
+| `unsupported architecture`                                                                                           | The server must be amd64 or arm64                                                                                                                                   |
+| `frontend-<arch>.tar not found` … `This package was built for amd64, but this server is arm64`                       | Re-package and choose the server's architecture                                                                                                                     |
+| `govsuite-edge-<other> is still on this server and would hold port 80` / `govsuite-edge is still on this server`     | `docker rm -f` the container named (one setup per server)                                                                                                           |
+| `Edge health check failed` / `⚠️ Timeout waiting for the edge health check`                                          | Read the printed logs (`docker logs govsuite-edge-<target>`); usually the env file                                                                                  |
+| `cve-exceptions.txt not found`                                                                                       | It is tracked in the repo; restore it (`git checkout cve-exceptions.txt`)                                                                                           |
+| `⚠️ … has N fixable critical CVE(s) not in cve-exceptions.txt … Packaging continues`                                 | Before release 1.0.0 it ships, marked `CRITICAL` in `images-report.txt`; fix within 7 days: refresh the base or pin the package ([How to refresh](#how-to-refresh)) |
+| `❌ … has N fixable critical CVE(s) not in cve-exceptions.txt … Refresh the base`                                    | From release 1.0.0 (`CVE_GATE=stop`): refresh the base or pin the package, or add an exception with a reason                                                        |
+| `⚠️ … has N fixable high CVE(s) not in cve-exceptions.txt`                                                           | Fix within 30 days, or add an exception with a reason ([Accepted exceptions](#accepted-exceptions))                                                                 |
+| `⚠️ cve-exceptions.txt: <id> was due for review on <date>`                                                           | Check whether a fix exists now; fix it, or set a new review date                                                                                                    |
+| `⚠️ no CVE scanner could run (offline?)`                                                                             | Grype needs internet for its image and database; the package is marked `NOT-SCANNED`. Re-package online                                                             |
+| `verify.sh` flags `govsuite-edge-development` on `0.0.0.0`                                                           | A development package for multiple machines publishes on all interfaces; testing only, re-package for a single machine when done                                    |
+| Packaging pulls fail                                                                                                 | The packaging machine needs internet; for Docker Hub rate limits run `docker login`                                                                                 |
+
+## Other repos still on the old names
+
+Not changed here; update them separately:
+
+| Repo / file                                                                                                                                                                                                          | Old                                                                                             | New                                                                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `govsuitedms-wireguard`: `verify.sh`, README                                                                                                                                                                         | allows only `govsuite-edge` on `0.0.0.0`, so it reports `govsuite-edge-production` as a failure | `govsuite-edge-production`                                                                                                                                                                                                                 |
+| `govsuitedms-pki`: `govsuite-pki.sh`, README                                                                                                                                                                         | reloads nginx in `EDGE_CONTAINER` (default `govsuite-edge`)                                     | run it with `EDGE_CONTAINER=govsuite-edge-production` until the default changes                                                                                                                                                            |
+| `govsuitedms-mod-api`: README (S3 proxy note)                                                                                                                                                                        | container `govsuite-edge`                                                                       | `govsuite-edge-production` / `govsuite-edge-development`                                                                                                                                                                                   |
+| `govsuitedms-deployment-physical-tools`: `lab/` and `prod/` `build-all.sh`, `make-lab-env.sh`, `save-env-finalized.sh`, `readme-*.md`; `dev-single-base-manual/` (`build-bundles-…`, `make-env-…` and their READMEs) | package folder `govsuite-fe-deploy`, env file `frontend.env`, image `govsuite-dms-fe:latest`    | interactive `package-for-desktop.sh` (answers piped: architecture, deployment, then for development single or multiple machines), folders `govsuite-edge-deploy-<target>-<arch>`, `frontend.env.<target>`, images `govsuite-edge:<target>` |
+| same: `dev-single-base-auto/` (`lib/build-all.sh`, `lib/common.sh`, `lib/make-env.sh`, `lib/deploy.sh`, `docker-net/govsuite-docker-net.sh`, READMEs)                                                                | `govsuite-fe-deploy`, `frontend.env`, container `govsuite-edge`                                 | as above, container `govsuite-edge-<target>`                                                                                                                                                                                               |
+
+Until then, package and deploy the edge by hand with the steps above.

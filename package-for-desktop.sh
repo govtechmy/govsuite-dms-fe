@@ -2,15 +2,38 @@
 set -euo pipefail
 
 # Builds the edge (frontend nginx) image for one architecture and assembles a deploy folder
-# for the airgapped production or development environment. Interactive: no arguments.
+# for the airgapped production or development environment. Takes no arguments: it asks the
+# architecture, the deployment and (development only) single or multiple machines.
 #   production  -> docker-compose.production.yml, govsuite-edge:production, govsuite-edge-production on 0.0.0.0:80
 #   development -> docker-compose.development.yml, govsuite-edge:development, govsuite-edge-development
-#                  on 127.0.0.1:80 or all interfaces (asked below)
+#                  on 127.0.0.1:80 (single machine) or all interfaces (multiple machines)
 # The package target picks the compose/env file; DEPLOY_ENV (inside the env file) is the startup
-# security gate. They are independent.
+# security gate. They are independent. See README "Packaging" and "Versions and CVEs".
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IMAGE_NAME="govsuite-edge"
+# Fixable critical CVEs: a warning until release 1.0.0, then set to stop (README "Versions and CVEs").
+CVE_GATE=warn
+# The CVE scanner (its counts go into images-report.txt), pinned like every image.
+GRYPE_IMAGE="anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77"
+
+if [ $# -gt 0 ]; then
+  echo "❌ Error: package-for-desktop.sh takes no arguments (got: $*); it asks its questions instead."
+  echo "   Run it as: ./package-for-desktop.sh"
+  exit 1
+fi
+
+# The base images are pinned in one place: the NODE_IMAGE (build stage) and NGINX_IMAGE
+# (the shipped image) lines of the Dockerfile.
+# shellcheck disable=SC2034 # read through ${!base} below
+NODE_IMAGE="$(sed -n 's/^ARG NODE_IMAGE=//p' "$SCRIPT_DIR/Dockerfile" | head -1)"
+NGINX_IMAGE="$(sed -n 's/^ARG NGINX_IMAGE=//p' "$SCRIPT_DIR/Dockerfile" | head -1)"
+for base in NODE_IMAGE NGINX_IMAGE; do
+  if ! [[ "${!base}" =~ ^[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]]; then
+    echo "❌ Error: $base '${!base}' is not pinned. Use <image>:<tag>@sha256:<digest> (find it with: docker buildx imagetools inspect <image>:<tag>)."
+    exit 1
+  fi
+done
 
 # ask <var> <prompt-line> : reads one answer; stops if stdin closes.
 ask() {
@@ -39,7 +62,8 @@ echo ""
 # Ask which deployment to prepare; the answer picks the compose file, env file, image tag, and folder.
 echo "Which deployment is this package for?"
 echo "  1) production   airgapped production environment (docker-compose.production.yml, govsuite-edge-production on 0.0.0.0:80)"
-echo "  2) development  airgapped testing environment (docker-compose.development.yml, govsuite-edge-development on port 80: localhost only or all interfaces, asked next)"
+echo "  2) development  airgapped testing environment (docker-compose.development.yml, govsuite-edge-development on port 80:"
+echo "                  single or multiple machines, asked next)"
 TARGET=""
 while [ -z "$TARGET" ]; do
   ask CHOICE "Enter 1 or 2: "
@@ -58,27 +82,32 @@ COMPOSE_NAME="docker-compose.$TARGET.yml"
 # Each target has its own env file, shipped under the same name; deploy.sh and the compose file read it.
 ENV_NAME="frontend.env.$TARGET"
 
-# Development only: ask how to publish port 80; the answer is written into the shipped compose file.
-# Production always publishes govsuite-edge-production on 0.0.0.0:80.
-EXPOSE=""
-EXPOSE_LABEL=""
+# Development only: single or multiple machines decides where port 80 is published; the answer
+# is written into the shipped compose file. The edge is the LAN-facing service, so multiple
+# machines means all interfaces (users reach it on the server's LAN IP), not a WireGuard IP.
+# Production always publishes govsuite-edge-production on 0.0.0.0:80 and asks nothing.
+MACHINES="-"
+MACHINES_LABEL=""
 if [ "$TARGET" = "development" ]; then
-  echo "How should the development edge be exposed?"
-  echo "  1) localhost only  (127.0.0.1:80:80)  reachable only from the server itself"
-  echo "  2) all interfaces  (80:80)            reachable at http://<server-ip>"
-  echo "     (only the production edge may publish on 0.0.0.0 in the airgapped environments; verify.sh will flag this)"
-  while [ -z "$EXPOSE" ]; do
+  MACHINES=""
+  echo "Does this development deployment run on one machine or several?"
+  echo "  1) single machine     the browser runs on this one machine (laptop or one server):"
+  echo "                        the edge listens on 127.0.0.1:80 only"
+  echo "  2) multiple machines  users reach the edge from other machines at http://<server-ip>"
+  echo "                        (all interfaces, 80:80); only the production edge may publish on 0.0.0.0"
+  echo "                        in the airgapped environments, so verify.sh will flag it"
+  while [ -z "$MACHINES" ]; do
     ask CHOICE "Enter 1 or 2: "
     case "$CHOICE" in
-      1) EXPOSE=localhost; EXPOSE_LABEL="localhost only" ;;
-      2) EXPOSE=all; EXPOSE_LABEL="all interfaces" ;;
-      *) echo "   Please enter 1 (localhost only) or 2 (all interfaces)." ;;
+      1) MACHINES=single; MACHINES_LABEL="single machine, 127.0.0.1" ;;
+      2) MACHINES=multiple; MACHINES_LABEL="multiple machines, all interfaces" ;;
+      *) echo "   Please enter 1 (single machine) or 2 (multiple machines)." ;;
     esac
   done
   echo ""
 fi
 
-echo "📦 Packaging for $TARGET on linux/$ARCH ($COMPOSE_NAME, $IMAGE_NAME:$IMAGE_TAG${EXPOSE_LABEL:+, $EXPOSE_LABEL})"
+echo "📦 Packaging for $TARGET on linux/$ARCH ($COMPOSE_NAME, $IMAGE_NAME:$IMAGE_TAG${MACHINES_LABEL:+, $MACHINES_LABEL})"
 echo ""
 
 echo "🔍 Checking docker..."
@@ -150,6 +179,120 @@ if grep -qE "example\.internal" "$ENV_FILE"; then
   echo ""
 fi
 
+if [ ! -f "$SCRIPT_DIR/cve-exceptions.txt" ]; then
+  echo "❌ Error: cve-exceptions.txt not found at $SCRIPT_DIR/cve-exceptions.txt (it is tracked in the repo)"
+  exit 1
+fi
+
+OURS="$IMAGE_NAME:$IMAGE_TAG-$ARCH"
+CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+# Build and scan before touching the deploy folder, so a failed build leaves the
+# previous package intact.
+echo "🔨 Building $IMAGE_NAME:$IMAGE_TAG for linux/$ARCH..."
+docker build --platform "linux/$ARCH" -f "$SCRIPT_DIR/Dockerfile" -t "$OURS" "$SCRIPT_DIR"
+echo "✓ Image built and tagged as $OURS"
+echo ""
+
+# CVE scan of the image that is shipped (README "Versions and CVEs"). Grype gives the counts;
+# Scout's output and SBOM are saved next to them when Scout is installed. The report and the
+# scanner output go into the package folder (images-report.txt, scan/).
+SCAN_DIR="$(mktemp -d)"
+trap 'rm -rf "$SCAN_DIR"' EXIT
+mkdir -p "$SCAN_DIR/scan"
+EXCEPTIONS="$SCRIPT_DIR/cve-exceptions.txt"
+PART="edge"
+TODAY="$(date -u +%Y-%m-%d)"
+# Accepted exceptions whose review date has passed only warn.
+while IFS=$'\t' read -r ex_id _ _ ex_review; do
+  case "$ex_id" in ''|'#'*) continue ;; esac
+  if [[ "$ex_review" < "$TODAY" ]]; then
+    echo "⚠️  Warning: cve-exceptions.txt: $ex_id was due for review on $ex_review."
+  fi
+done < "$EXCEPTIONS"
+# is_excepted <id>: listed in cve-exceptions.txt for this image part.
+is_excepted() {
+  awk -F'\t' -v id="$1" -v part="$PART" '$1 == id && $2 == part { found = 1 } END { exit !found }' "$EXCEPTIONS"
+}
+
+echo "🛡️  Scanning $OURS for known CVEs (Grype; this can take a while the first time)..."
+printf '%s\n' '{{range .Matches}}{{.Vulnerability.ID}}	{{.Vulnerability.Severity}}	{{.Vulnerability.Fix.State}}	{{.Artifact.Name}}	{{.Artifact.Version}}	{{range .Vulnerability.Fix.Versions}}{{.}} {{end}}' '{{end}}' \
+  > "$SCAN_DIR/grype.tmpl"
+SCANNERS=""
+STATUS="NOT-SCANNED"
+C=- H=- M=- L=- EXCEPTED=-
+if docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v govsuite-grype-db:/grype-db \
+     -e GRYPE_DB_CACHE_DIR=/grype-db -v "$SCAN_DIR/grype.tmpl:/grype.tmpl:ro" \
+     "$GRYPE_IMAGE" "docker:$OURS" -o template -t /grype.tmpl > "$SCAN_DIR/scan/grype-$PART.tsv" 2> "$SCAN_DIR/grype.err"; then
+  SCANNERS="grype $(docker run --rm "$GRYPE_IMAGE" version 2>/dev/null | awk '/^Version:/ {print $2}')"
+  # One line per fixable CVE: "<severity> <id>", each CVE counted once.
+  FIXABLE="$(awk -F'\t' '$3 == "fixed" { print $2, $1 }' "$SCAN_DIR/scan/grype-$PART.tsv" | sort -u)"
+  count() { printf '%s\n' "$FIXABLE" | awk -v sev="$1" '$1 == sev' | wc -l | tr -d ' '; }
+  C="$(count Critical)"; H="$(count High)"; M="$(count Medium)"; L="$(count Low)"
+  OPEN_CRITICAL="" OPEN_HIGH="" EXCEPTED=0
+  while read -r sev id; do
+    [ -n "$id" ] || continue
+    if is_excepted "$id"; then
+      EXCEPTED=$((EXCEPTED + 1))
+    elif [ "$sev" = Critical ]; then
+      OPEN_CRITICAL="$OPEN_CRITICAL $id"
+    elif [ "$sev" = High ]; then
+      OPEN_HIGH="$OPEN_HIGH $id"
+    fi
+  done <<< "$FIXABLE"
+  if [ -n "$OPEN_CRITICAL" ]; then
+    STATUS="CRITICAL"
+    n="$(echo "$OPEN_CRITICAL" | wc -w | tr -d ' ')"
+    if [ "$CVE_GATE" = stop ]; then
+      echo "❌ Error: $IMAGE_NAME:$IMAGE_TAG has $n fixable critical CVE(s) not in cve-exceptions.txt:$OPEN_CRITICAL. Refresh the base (README \"Versions and CVEs\") or add an exception with a reason."
+      exit 1
+    fi
+    echo "⚠️  Warning: $IMAGE_NAME:$IMAGE_TAG has $n fixable critical CVE(s) not in cve-exceptions.txt:$OPEN_CRITICAL. Packaging continues (CVE_GATE=warn until release 1.0.0); fix within 7 days."
+  elif [ -n "$OPEN_HIGH" ]; then
+    STATUS="HIGH"
+  elif [ "$EXCEPTED" -gt 0 ]; then
+    STATUS="OK-WITH-EXCEPTIONS"
+  else
+    STATUS="OK"
+  fi
+  if [ -n "$OPEN_HIGH" ]; then
+    echo "⚠️  Warning: $IMAGE_NAME:$IMAGE_TAG has $(echo "$OPEN_HIGH" | wc -w | tr -d ' ') fixable high CVE(s) not in cve-exceptions.txt:$OPEN_HIGH."
+  fi
+  [ "$EXCEPTED" -eq 0 ] && EXCEPTED=-
+  echo "✓ Fixable CVEs: critical $C, high $H, medium $M, low $L (excepted: $EXCEPTED) → $STATUS"
+else
+  echo "⚠️  Warning: no CVE scanner could run (offline?). The package is marked NOT-SCANNED in images-report.txt."
+  sed 's/^/   /' "$SCAN_DIR/grype.err" | tail -3
+  rm -f "$SCAN_DIR/scan/grype-$PART.tsv"
+fi
+if docker scout version &> /dev/null; then
+  docker scout cves "local://$OURS" --format packages > "$SCAN_DIR/scan/scout-$PART.txt" 2>&1 || true
+  docker scout sbom "local://$OURS" --format spdx --output "$SCAN_DIR/scan/sbom-$PART.spdx.json" > /dev/null 2>&1 || true
+  SCANNERS="${SCANNERS:+$SCANNERS, }scout $(docker scout version 2>/dev/null | grep -oE 'v[0-9][0-9.]*' | head -1)"
+  echo "✓ Scout report and SBOM saved"
+fi
+
+if COMMIT="$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2> /dev/null)"; then
+  if [ -n "$(git -C "$SCRIPT_DIR" status --porcelain 2> /dev/null)" ]; then COMMIT="$COMMIT (dirty)"; else COMMIT="$COMMIT (clean)"; fi
+else
+  COMMIT="unknown (not a git checkout)"
+fi
+# The shipped image is built FROM NGINX_IMAGE (NODE_IMAGE only builds the static files).
+DIGEST="${NGINX_IMAGE#*@sha256:}"
+{
+  echo "# govsuite images report v1"
+  echo "repo: govsuite-dms-fe"
+  echo "commit: $COMMIT"
+  echo "packaged: $CREATED"
+  echo "answers: arch=$ARCH_SHORT target=$TARGET machines=$MACHINES"
+  echo "scanners: ${SCANNERS:-none}"
+  echo "cve-gate: $CVE_GATE"
+  printf 'image\tbase\tcritical\thigh\tmedium\tlow\texcepted\tstatus\n'
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$IMAGE_NAME:$IMAGE_TAG" "${NGINX_IMAGE%@*}@sha256:${DIGEST:0:12}…" "$C" "$H" "$M" "$L" "$EXCEPTED" "$STATUS"
+  echo "result: $STATUS"
+} > "$SCAN_DIR/images-report.txt"
+echo ""
+
 echo "📁 Preparing $DEST_DIR..."
 if [ -d "$DEST_DIR" ]; then
   echo "   Existing folder found, clearing it out..."
@@ -159,52 +302,44 @@ mkdir -p "$DEST_DIR"
 echo "✓ Folder ready"
 echo ""
 
-echo "🔨 Building $IMAGE_NAME:$IMAGE_TAG for linux/$ARCH..."
-docker build --platform "linux/$ARCH" -f "$SCRIPT_DIR/Dockerfile" -t "$IMAGE_NAME:$IMAGE_TAG-$ARCH" "$SCRIPT_DIR"
-echo "✓ Image built and tagged as $IMAGE_NAME:$IMAGE_TAG-$ARCH"
-echo ""
-
-echo "🛡️  Scanning $IMAGE_NAME:$IMAGE_TAG-$ARCH for known CVEs..."
-if docker scout version &> /dev/null; then
-  if docker scout cves "$IMAGE_NAME:$IMAGE_TAG-$ARCH" --only-severity critical,high --only-fixed --exit-code; then
-    echo "✓ No fixable critical/high severity CVEs found"
-  else
-    echo "⚠️  Warning: fixable critical or high severity CVEs found in the linux/$ARCH image (packaging continues)."
-  fi
-else
-  echo "⚠️  docker scout not available, skipping CVE scan"
-  echo "   Install Docker Desktop or the docker-scout CLI plugin to enable automated CVE scanning"
-fi
-echo ""
-
 echo "💾 Saving image to $DEST_DIR/frontend-$ARCH.tar..."
-docker save "$IMAGE_NAME:$IMAGE_TAG-$ARCH" -o "$DEST_DIR/frontend-$ARCH.tar"
+docker save "$OURS" -o "$DEST_DIR/frontend-$ARCH.tar"
 echo "✓ Image saved"
 echo ""
 
 echo "📋 Copying deployment files..."
 cp "$SCRIPT_DIR/deploy.sh" "$DEST_DIR/"
 cp "$SCRIPT_DIR/$COMPOSE_NAME" "$DEST_DIR/"
-if [ "$EXPOSE" = "all" ]; then
-  # Only the shipped copy changes; the repo file stays loopback-only.
-  SHIPPED_COMPOSE="$DEST_DIR/$COMPOSE_NAME"
-  sed -i.bak \
-    -e "s|# Loopback only: same :80 as production, but not reachable from the LAN.|# All interfaces (chosen in package-for-desktop.sh): reachable at http://<server-ip>.|" \
-    -e "s|- '127.0.0.1:80:80'|- '80:80'|" \
-    "$SHIPPED_COMPOSE"
-  rm -f "$SHIPPED_COMPOSE.bak"
-  if ! grep -q "^      - '80:80'$" "$SHIPPED_COMPOSE"; then
-    echo "❌ Error: could not set the port to 80:80 in $SHIPPED_COMPOSE"
+
+# set_port <address-prefix> <comment>: rewrites the development port line (and its comment) in
+# the shipped compose file only; the repo file stays loopback-only. <address-prefix> is
+# "127.0.0.1:" or "" (all interfaces).
+set_port() {
+  local shipped="$DEST_DIR/$COMPOSE_NAME"
+  awk -v prefix="$1" -v comment="$2" '
+    /^      # Loopback only: same :80 as production/ { next }
+    /^      - .*80:80.$/ { print "      " comment; print "      - '"'"'" prefix "80:80'"'"'"; next }
+    { print }' "$shipped" > "$shipped.new"
+  mv "$shipped.new" "$shipped"
+  if ! grep -qxF "      - '${1}80:80'" "$shipped"; then
+    echo "❌ Error: could not set the port to ${1}80:80 in $shipped"
     exit 1
   fi
-fi
+}
+case "$MACHINES" in
+  single) set_port "127.0.0.1:" "# Single machine (chosen in package-for-desktop.sh): reachable only from this machine." ;;
+  multiple) set_port "" "# Multiple machines (chosen in package-for-desktop.sh): all interfaces, reachable at http://<server-ip>." ;;
+  # Production (-) keeps 0.0.0.0:80 from docker-compose.production.yml.
+esac
 cp "$ENV_FILE" "$DEST_DIR/"
+cp "$SCAN_DIR/images-report.txt" "$DEST_DIR/"
+cp -R "$SCAN_DIR/scan" "$DEST_DIR/"
 chmod +x "$DEST_DIR/deploy.sh"
 echo "✓ Files copied"
 echo ""
 
 TOTAL_SIZE=$(du -sh "$DEST_DIR" | cut -f1)
-echo "✅ Package complete! ($TARGET, $ARCH_SHORT${EXPOSE_LABEL:+, $EXPOSE_LABEL})"
+echo "✅ Package complete! ($TARGET, $ARCH_SHORT${MACHINES_LABEL:+, $MACHINES_LABEL})"
 echo "   Location: $DEST_DIR"
 echo "   Size: $TOTAL_SIZE"
 echo ""

@@ -1,7 +1,11 @@
-# Multi-stage build for production-ready React + Vite frontend
+# Multi-stage build for production-ready React + Vite frontend (govsuite-edge).
+# Both bases are pinned by exact tag AND multi-arch index digest, here only (README "Versions
+# and CVEs"); package-for-desktop.sh reads them from these lines.
+ARG NODE_IMAGE=node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+ARG NGINX_IMAGE=nginx:1.31.11-alpine3.24-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865
 
 # Stage 1: Build
-FROM node:24-alpine AS build
+FROM ${NODE_IMAGE} AS build
 
 # Install pnpm
 RUN corepack enable && corepack prepare pnpm@latest --activate
@@ -22,13 +26,16 @@ RUN pnpm run -w build
 
 # Stage 2: Production
 # alpine-slim omits the optional xslt/image-filter/njs modules (and libxslt),
-# none of which our nginx config uses. apk upgrade pulls Alpine security fixes
-# released after the base image was published. busybox and musl CVE fixes are
-# only in Alpine edge so far; drop the edge upgrade once 3.24 ships them.
-FROM nginx:alpine-slim AS production
-RUN apk upgrade --no-cache \
-  && apk upgrade --no-cache -X https://dl-cdn.alpinelinux.org/alpine/edge/main \
-    busybox busybox-binsh musl musl-utils
+# none of which our nginx config uses.
+FROM ${NGINX_IMAGE} AS production
+# Exact package pins from the Alpine 3.24 repo for the fixable CVEs the pinned base still
+# carries, instead of `apk upgrade` (README "Versions and CVEs"). Remove a pin when the base
+# image ships that version or newer.
+# CVE-2026-4738: remove when the base ships zlib >= 1.4-r0
+# CVE-2026-140044, CVE-2026-124747, CVE-2026-38753, CVE-2026-38754, CVE-2026-38755, CVE-2025-60876:
+#   remove when the base ships busybox, busybox-binsh and ssl_client >= 1.37.0-r35
+RUN apk add --no-cache zlib=1.4-r0 \
+    busybox=1.37.0-r35 busybox-binsh=1.37.0-r35 ssl_client=1.37.0-r35
 
 
 # Copy built assets from build stage
