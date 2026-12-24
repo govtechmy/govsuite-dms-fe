@@ -11,8 +11,8 @@ services:
     restart: unless-stopped
     env_file: ./frontend.env.development
     ports:
-      # Loopback only: same :80 as production, but not reachable from the LAN.
-      - '127.0.0.1:80:80'
+      # LAN entry point on all interfaces, same :80 as production (so one setup per server).
+      - '80:80'
     extra_hosts:
       # Lets BACKEND_INTERNAL_URL / STORAGE_INTERNAL_URL point at services on the
       # host (http://host.docker.internal:3000) on Linux as well as macOS.

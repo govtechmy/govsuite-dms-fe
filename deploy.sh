@@ -10,8 +10,8 @@ set -euo pipefail
 # message to check the spelling.
 # The deploy target comes from the compose file package-for-desktop.sh shipped:
 #   docker-compose.production.yml  -> govsuite-edge:production as govsuite-edge-production on 0.0.0.0:80
-#   docker-compose.development.yml -> govsuite-edge:development as govsuite-edge-development on :80,
-#                                     localhost only or all interfaces (chosen when packaging)
+#   docker-compose.development.yml -> govsuite-edge:development as govsuite-edge-development on 80:80
+# Both publish the edge on all interfaces :80 (reachable at <server-ip>:80), on one machine or several.
 # The target and DEPLOY_ENV are independent: the target picks the compose/env file,
 # DEPLOY_ENV is the startup security gate.
 
@@ -135,15 +135,8 @@ case "$DEPLOY_ENV" in
     ;;
 esac
 
-# Report where the edge will listen. Production is fixed; development comes from the shipped
-# compose file (localhost only or all interfaces, chosen when packaging).
-if [ "$TARGET" = "production" ]; then
-  EDGE_ADDRESS="<server-ip>:80 (all interfaces)"
-elif grep -q "^      - '80:80'$" "$COMPOSE_FILE"; then
-  EDGE_ADDRESS="<server-ip>:80 (all interfaces)"
-else
-  EDGE_ADDRESS="127.0.0.1:80 (localhost only)"
-fi
+# Both targets publish the edge on all interfaces :80.
+EDGE_ADDRESS="<server-ip>:80 (all interfaces)"
 
 # Both setups publish port 80, so one server runs one setup at a time.
 # (govsuite-edge is production's name in older packages.)
