@@ -3,10 +3,10 @@ set -euo pipefail
 
 # Builds the edge (frontend nginx) image for one architecture and assembles a deploy folder
 # for the airgapped production or development environment. Takes no arguments: it asks the
-# architecture, the deployment and (development only) single or multiple machines.
+# architecture and the deployment. Both targets publish the edge on all interfaces :80
+# (reachable at <server-ip>:80), on one machine or several:
 #   production  -> docker-compose.production.yml, govsuite-edge:production, govsuite-edge-production on 0.0.0.0:80
-#   development -> docker-compose.development.yml, govsuite-edge:development, govsuite-edge-development
-#                  on 127.0.0.1:80 (single machine) or all interfaces (multiple machines)
+#   development -> docker-compose.development.yml, govsuite-edge:development, govsuite-edge-development on 80:80
 # The package target picks the compose/env file; DEPLOY_ENV (inside the env file) is the startup
 # security gate. They are independent. See README "Packaging" and "Versions and CVEs".
 
@@ -62,8 +62,7 @@ echo ""
 # Ask which deployment to prepare; the answer picks the compose file, env file, image tag, and folder.
 echo "Which deployment is this package for?"
 echo "  1) production   airgapped production environment (docker-compose.production.yml, govsuite-edge-production on 0.0.0.0:80)"
-echo "  2) development  airgapped testing environment (docker-compose.development.yml, govsuite-edge-development on port 80:"
-echo "                  single or multiple machines, asked next)"
+echo "  2) development  airgapped testing environment (docker-compose.development.yml, govsuite-edge-development on 80:80)"
 TARGET=""
 while [ -z "$TARGET" ]; do
   ask CHOICE "Enter 1 or 2: "
@@ -82,32 +81,7 @@ COMPOSE_NAME="docker-compose.$TARGET.yml"
 # Each target has its own env file, shipped under the same name; deploy.sh and the compose file read it.
 ENV_NAME="frontend.env.$TARGET"
 
-# Development only: single or multiple machines decides where port 80 is published; the answer
-# is written into the shipped compose file. The edge is the LAN-facing service, so multiple
-# machines means all interfaces (users reach it on the server's LAN IP), not a WireGuard IP.
-# Production always publishes govsuite-edge-production on 0.0.0.0:80 and asks nothing.
-MACHINES="-"
-MACHINES_LABEL=""
-if [ "$TARGET" = "development" ]; then
-  MACHINES=""
-  echo "Does this development deployment run on one machine or several?"
-  echo "  1) single machine     the browser runs on this one machine (laptop or one server):"
-  echo "                        the edge listens on 127.0.0.1:80 only"
-  echo "  2) multiple machines  users reach the edge from other machines at http://<server-ip>"
-  echo "                        (all interfaces, 80:80); only the production edge may publish on 0.0.0.0"
-  echo "                        in the airgapped environments, so verify.sh will flag it"
-  while [ -z "$MACHINES" ]; do
-    ask CHOICE "Enter 1 or 2: "
-    case "$CHOICE" in
-      1) MACHINES=single; MACHINES_LABEL="single machine, 127.0.0.1" ;;
-      2) MACHINES=multiple; MACHINES_LABEL="multiple machines, all interfaces" ;;
-      *) echo "   Please enter 1 (single machine) or 2 (multiple machines)." ;;
-    esac
-  done
-  echo ""
-fi
-
-echo "📦 Packaging for $TARGET on linux/$ARCH ($COMPOSE_NAME, $IMAGE_NAME:$IMAGE_TAG${MACHINES_LABEL:+, $MACHINES_LABEL})"
+echo "📦 Packaging for $TARGET on linux/$ARCH ($COMPOSE_NAME, $IMAGE_NAME:$IMAGE_TAG)"
 echo ""
 
 echo "🔍 Checking docker..."
@@ -284,7 +258,7 @@ DIGEST="${NGINX_IMAGE#*@sha256:}"
   echo "repo: govsuite-dms-fe"
   echo "commit: $COMMIT"
   echo "packaged: $CREATED"
-  echo "answers: arch=$ARCH_SHORT target=$TARGET machines=$MACHINES"
+  echo "answers: arch=$ARCH_SHORT target=$TARGET machines=-"
   echo "scanners: ${SCANNERS:-none}"
   echo "cve-gate: $CVE_GATE"
   printf 'image\tbase\tcritical\thigh\tmedium\tlow\texcepted\tstatus\n'
@@ -311,26 +285,6 @@ echo "📋 Copying deployment files..."
 cp "$SCRIPT_DIR/deploy.sh" "$DEST_DIR/"
 cp "$SCRIPT_DIR/$COMPOSE_NAME" "$DEST_DIR/"
 
-# set_port <address-prefix> <comment>: rewrites the development port line (and its comment) in
-# the shipped compose file only; the repo file stays loopback-only. <address-prefix> is
-# "127.0.0.1:" or "" (all interfaces).
-set_port() {
-  local shipped="$DEST_DIR/$COMPOSE_NAME"
-  awk -v prefix="$1" -v comment="$2" '
-    /^      # Loopback only: same :80 as production/ { next }
-    /^      - .*80:80.$/ { print "      " comment; print "      - '"'"'" prefix "80:80'"'"'"; next }
-    { print }' "$shipped" > "$shipped.new"
-  mv "$shipped.new" "$shipped"
-  if ! grep -qxF "      - '${1}80:80'" "$shipped"; then
-    echo "❌ Error: could not set the port to ${1}80:80 in $shipped"
-    exit 1
-  fi
-}
-case "$MACHINES" in
-  single) set_port "127.0.0.1:" "# Single machine (chosen in package-for-desktop.sh): reachable only from this machine." ;;
-  multiple) set_port "" "# Multiple machines (chosen in package-for-desktop.sh): all interfaces, reachable at http://<server-ip>." ;;
-  # Production (-) keeps 0.0.0.0:80 from docker-compose.production.yml.
-esac
 cp "$ENV_FILE" "$DEST_DIR/"
 cp "$SCAN_DIR/images-report.txt" "$DEST_DIR/"
 cp -R "$SCAN_DIR/scan" "$DEST_DIR/"
@@ -339,7 +293,7 @@ echo "✓ Files copied"
 echo ""
 
 TOTAL_SIZE=$(du -sh "$DEST_DIR" | cut -f1)
-echo "✅ Package complete! ($TARGET, $ARCH_SHORT${MACHINES_LABEL:+, $MACHINES_LABEL})"
+echo "✅ Package complete! ($TARGET, $ARCH_SHORT)"
 echo "   Location: $DEST_DIR"
 echo "   Size: $TOTAL_SIZE"
 echo ""

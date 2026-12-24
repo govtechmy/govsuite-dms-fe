@@ -10,7 +10,7 @@ This file is a runbook for Claude only: before any UI test in Claude in Chrome, 
 | --------- | ---------------------------------------------------------------------------------- |
 | Start     | `docker compose -f docker-compose.development.yml up -d --build`                   |
 | Container | `govsuite-edge-development` (image `govsuite-edge:development`), must be `healthy` |
-| URL       | `http://localhost` (`127.0.0.1:80`, loopback only)                                 |
+| URL       | `http://localhost` (published on all interfaces, `80:80`)                          |
 | Config    | `frontend.env.development`, `PROXY=ON`; `BACKEND_INTERNAL_URL` = backend host      |
 | Stop      | `docker compose -f docker-compose.development.yml down`                            |
 
