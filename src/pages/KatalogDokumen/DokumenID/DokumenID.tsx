@@ -24,6 +24,7 @@ import { putDocumentApproval, putDocumentNotApproved } from '@/services/approval
 import extractBackendError from '@/utils/extractBackendError'
 import { useShareDocumentStore } from '@/store/ShareDocumentStore'
 import { getFavoriteStatus, postToggleFavorite } from '@/services/kegemaran.svc'
+import { useDocumentAccessStore } from '@/store/DocumentAccessStore'
 
 export default function DokumenIDPage() {
   const { lang = 'en', DokumenID } = useParams<{ lang: string; DokumenID: string }>()
@@ -55,6 +56,8 @@ export default function DokumenIDPage() {
   const [totalPages, setTotalPages] = useState(0)
   const [isFavorite, setIsFavorite] = useState(false)
   const [isFavoriteLoading, setIsFavoriteLoading] = useState(false)
+  const setAccessLevel = useDocumentAccessStore((state) => state.setAccessLevel)
+  const resetAccessLevel = useDocumentAccessStore((state) => state.resetAccessLevel)
 
   const setAvailableUsers = useShareDocumentStore((state) => state.setAvailableUsers)
   const setAvailableUserGroups = useShareDocumentStore((state) => state.setAvailableUserGroups)
@@ -351,6 +354,15 @@ export default function DokumenIDPage() {
     setCurrentPage(1)
     setTotalPages(0)
   }, [DokumenID])
+
+  // Share access level with the PDF viewer; reset on leave
+  useEffect(() => {
+    setAccessLevel(pdfData?.document?.accessLevel ?? '')
+
+    return () => {
+      resetAccessLevel()
+    }
+  }, [pdfData, setAccessLevel, resetAccessLevel])
 
   const handlePageChange = (nextCurrentPage: number, nextTotalPages: number) => {
     setCurrentPage(nextCurrentPage)

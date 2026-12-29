@@ -5,6 +5,7 @@ import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { apiAuthHeaders } from '@/services/http'
 import { CaptureGuard } from '@/components/shared/CaptureGuard'
+import { useDocumentAccessStore } from '@/store/DocumentAccessStore'
 
 pdfjs.GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}pdf.worker.min.js`
 
@@ -475,6 +476,10 @@ export default function PdfJsDocumentViewer({
     [matchesData.matchesByPage, passageItemRanges, passagePage]
   )
 
+  // Only TERBUKA documents can be screen-captured
+  const accessLevel = useDocumentAccessStore((state) => state.accessLevel)
+  const allowCapture = accessLevel.toUpperCase() === 'TERBUKA'
+
   useEffect(() => {
     handledNavigationTokenRef.current = null
     handledPageNavigationTokenRef.current = null
@@ -838,48 +843,49 @@ export default function PdfJsDocumentViewer({
     )
   }
 
-  return (
-    <CaptureGuard>
-      <div ref={viewportRef} className="w-full p-3">
-        <Document
-          file={pdfFile}
-          onLoadSuccess={handleDocumentLoadSuccess}
-          loading={
-            <div className="flex w-full items-center justify-center py-8 text-body-sm text-txt-black-500">
-              Dokumen sedang dimuatkan...
-            </div>
-          }
-        >
-          <div className="flex flex-col gap-3">
-            {Array.from({ length: numPages }, (_, pageIndex) => {
-              const pageNumber = pageIndex + 1
-              return (
-                <div
-                  key={pageNumber}
-                  ref={(pageElement) => {
-                    pageRefs.current[pageNumber] = pageElement
-                  }}
-                  data-page-number={pageNumber}
-                  className="mx-auto w-fit overflow-hidden rounded-md border border-otl-gray-200 bg-bg-white"
-                >
-                  <Page
-                    pageNumber={pageNumber}
-                    width={pageWidth}
-                    renderTextLayer
-                    renderAnnotationLayer
-                    onGetTextSuccess={(textContent) =>
-                      handlePageTextSuccess(pageNumber, textContent as TextLayerSuccessPayload)
-                    }
-                    onGetTextError={() => handlePageTextError(pageNumber)}
-                    customTextRenderer={customTextRenderer}
-                    onRenderTextLayerSuccess={handleTextLayerRenderSuccess}
-                  />
-                </div>
-              )
-            })}
+  // Content check if need capture guard or not
+  const content = (
+    <div ref={viewportRef} className="w-full p-3">
+      <Document
+        file={pdfFile}
+        onLoadSuccess={handleDocumentLoadSuccess}
+        loading={
+          <div className="flex w-full items-center justify-center py-8 text-body-sm text-txt-black-500">
+            Dokumen sedang dimuatkan...
           </div>
-        </Document>
-      </div>
-    </CaptureGuard>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          {Array.from({ length: numPages }, (_, pageIndex) => {
+            const pageNumber = pageIndex + 1
+            return (
+              <div
+                key={pageNumber}
+                ref={(pageElement) => {
+                  pageRefs.current[pageNumber] = pageElement
+                }}
+                data-page-number={pageNumber}
+                className="mx-auto w-fit overflow-hidden rounded-md border border-otl-gray-200 bg-bg-white"
+              >
+                <Page
+                  pageNumber={pageNumber}
+                  width={pageWidth}
+                  renderTextLayer
+                  renderAnnotationLayer
+                  onGetTextSuccess={(textContent) =>
+                    handlePageTextSuccess(pageNumber, textContent as TextLayerSuccessPayload)
+                  }
+                  onGetTextError={() => handlePageTextError(pageNumber)}
+                  customTextRenderer={customTextRenderer}
+                  onRenderTextLayerSuccess={handleTextLayerRenderSuccess}
+                />
+              </div>
+            )
+          })}
+        </div>
+      </Document>
+    </div>
   )
+
+  return allowCapture ? content : <CaptureGuard>{content}</CaptureGuard>
 }

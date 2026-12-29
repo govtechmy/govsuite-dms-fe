@@ -23,6 +23,7 @@ export interface DocumentInfo {
   path: string
   referencePath?: string
   title?: string
+  accessLevel?: string
 }
 
 export type JenisCarian = 'teks-penuh' | 'hybrid'
@@ -209,6 +210,7 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
           path: response.data.url,
           referencePath: response.data.document?.path ?? '',
           title: response.data.document?.recordTitle ?? '',
+          accessLevel: response.data.document?.accessLevel ?? '',
         },
       })
     } catch (error) {

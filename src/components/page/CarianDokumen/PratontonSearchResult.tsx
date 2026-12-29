@@ -12,6 +12,7 @@ import { ArrowOutgoingIcon, CopyIcon, HeartIcon } from '@govtechmy/myds-react/ic
 import { useToast } from '@govtechmy/myds-react/hooks'
 import { getFavoriteStatus, postToggleFavorite } from '@/services/kegemaran.svc'
 import extractBackendError from '@/utils/extractBackendError'
+import { useDocumentAccessStore } from '@/store/DocumentAccessStore'
 
 interface PratontonSearchResultProps {
   fileUrl: string
@@ -35,10 +36,13 @@ export default function PratontonSearchResult({
   const navigate = useNavigate()
   const { lang } = useParams()
   const { toast } = useToast()
+  const selectedDocumentId = useSearchStore((state) => state.selectedDocumentId)
   const documentInfo = useSearchStore((state) => state.documentInfo)
   const [isReferenceCopied, setIsReferenceCopied] = useState(false)
   const [isFavorite, setIsFavorite] = useState(false)
   const [isFavoriteLoading, setIsFavoriteLoading] = useState(false)
+  const setAccessLevel = useDocumentAccessStore((state) => state.setAccessLevel)
+  const resetAccessLevel = useDocumentAccessStore((state) => state.resetAccessLevel)
 
   useEffect(() => {
     const fetchFavoriteStatus = async () => {
@@ -131,6 +135,18 @@ export default function PratontonSearchResult({
       setIsReferenceCopied(false)
     }
   }
+
+  // Share access level with the PDF viewer; reset on leave
+  // Only trust it when documentInfo belongs to the selected document, so a
+  // newly selected document is never shown with the previous one's level.
+  useEffect(() => {
+    const isCurrentDocument = documentInfo?.documentID === selectedDocumentId
+    setAccessLevel(isCurrentDocument ? (documentInfo?.accessLevel ?? '') : '')
+
+    return () => {
+      resetAccessLevel()
+    }
+  }, [documentInfo, selectedDocumentId, setAccessLevel, resetAccessLevel])
 
   return (
     <div className="flex h-full min-h-[480px] min-w-0 flex-1 flex-col gap-4 border rounded-lg sm:p-4 lg:min-h-0">
