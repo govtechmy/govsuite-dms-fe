@@ -210,7 +210,7 @@ Some other repos still use the old names: see [Other repos still on the old name
 
 ### Base images
 
-Both bases are pinned in one place, the `ARG` lines at the top of the `Dockerfile` (exact tag **and** multi-arch index digest); `package-for-desktop.sh` reads them from there and stops if one isn't pinned. Only `NGINX_IMAGE` is in the shipped image; `NODE_IMAGE` builds the static files.
+Both bases are pinned in one place, the `ARG` lines at the top of the `Dockerfile` (exact tag **and** multi-arch index digest); `package-for-desktop.sh` reads them from there and stops if one isn't pinned. Only `NGINX_IMAGE` is in the shipped image, so it is the `base` in `images-report.txt`; `NODE_IMAGE` only builds the static files (a build stage, not shipped). The CVE counts come from scanning the shipped image.
 
 | `ARG` in `Dockerfile` | Tag                             | Digest                 | Pinned     |
 | --------------------- | ------------------------------- | ---------------------- | ---------- |
