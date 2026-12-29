@@ -36,7 +36,7 @@ export function renderStatusTag(statusTag: string) {
     )
   } else {
     return (
-      <Tag mode="pill" size="small" variant="danger">
+      <Tag mode="pill" size="small">
         Not set
       </Tag>
     )
@@ -77,11 +77,7 @@ export function renderSecretTag(secretTag: string) {
       </Tag>
     )
   } else {
-    return (
-      <Tag size="small" variant="danger">
-        Not Set
-      </Tag>
-    )
+    return <Tag size="small">Not Set</Tag>
   }
 }
 
