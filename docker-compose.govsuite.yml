@@ -1,0 +1,14 @@
+# Single machine (dev-single-base): the edge joins the shared Docker network
+# GOVSUITE_NETWORK the moment it is created, so nginx finds the backend and Garage
+# (BACKEND_INTERNAL_URL, STORAGE_INTERNAL_URL: container names there) when it starts; it
+# looks them up only once. Joined later, nginx could start too early and exit once
+# ("host not found in upstream"). deploy.sh adds this file only when GOVSUITE_NETWORK is
+# set in frontend.env.<setup>, and checks the network exists. Multiple machines don't set it.
+services:
+  frontend:
+    networks: [default, govsuite]
+
+networks:
+  govsuite:
+    name: ${GOVSUITE_NETWORK:?GOVSUITE_NETWORK is required with docker-compose.govsuite.yml}
+    external: true

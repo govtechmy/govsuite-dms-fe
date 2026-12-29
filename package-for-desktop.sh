@@ -282,7 +282,7 @@ echo "✓ Image saved"
 echo ""
 
 echo "📋 Copying deployment files..."
-cp "$SCRIPT_DIR/deploy.sh" "$DEST_DIR/"
+cp "$SCRIPT_DIR/deploy.sh" "$SCRIPT_DIR/docker-compose.govsuite.yml" "$DEST_DIR/"
 cp "$SCRIPT_DIR/$COMPOSE_NAME" "$DEST_DIR/"
 
 cp "$ENV_FILE" "$DEST_DIR/"

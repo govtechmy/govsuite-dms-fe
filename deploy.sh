@@ -173,10 +173,29 @@ if docker container inspect "$CONTAINER_NAME" > /dev/null 2>&1 && [ "$OLD_PROJEC
   docker rm -f "$CONTAINER_NAME" > /dev/null
 fi
 
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+# Single machine: join the shared Docker network from the moment the edge is created
+# (docker-compose.govsuite.yml), so nginx finds its upstreams at its start. Set by
+# dev-single-base's installer.
+GOVSUITE_NETWORK=$(env_value GOVSUITE_NETWORK | tr -d '[:space:]')
+if [ -n "$GOVSUITE_NETWORK" ]; then
+  if [ ! -f "$SCRIPT_DIR/docker-compose.govsuite.yml" ]; then
+    echo "❌ Error: GOVSUITE_NETWORK is set in $ENV_NAME, but docker-compose.govsuite.yml isn't in this folder"
+    exit 1
+  fi
+  if ! docker network inspect "$GOVSUITE_NETWORK" > /dev/null 2>&1; then
+    echo "❌ Error: GOVSUITE_NETWORK=$GOVSUITE_NETWORK in $ENV_NAME, but Docker has no network of that name."
+    echo "   Create it first (dev-single-base's installer does), or remove GOVSUITE_NETWORK for multiple machines."
+    exit 1
+  fi
+  COMPOSE+=(-f "$SCRIPT_DIR/docker-compose.govsuite.yml")
+  echo "🔗 The edge joins the Docker network $GOVSUITE_NETWORK as it is created"
+fi
+
 echo "🚀 Starting the edge with docker compose..."
 # --no-build: the image comes from the tar; the development file's build: section needs source.
 # --force-recreate: env changes need a new container.
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-build --force-recreate
+"${COMPOSE[@]}" up -d --no-build --force-recreate
 
 echo ""
 echo "⏳ Waiting for the edge to be healthy..."
