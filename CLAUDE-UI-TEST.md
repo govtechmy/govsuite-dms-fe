@@ -46,7 +46,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://<server address>/api/v1/auth/me 
 
 - If `curl` answers but Chrome shows `net::ERR_ADDRESS_UNREACHABLE`, macOS is blocking Chrome from the local network: ask the user to turn on **System Settings → Privacy & Security → Local Network → Google Chrome**, then reload.
 - APP_URL and CORS on the server are set from the installer's Web address. Open the app at exactly that address, not another name or IP for the same machine.
-- On a VM behind a port forward, the installer's own check "web app answers at http://…" can fail from inside the server while the laptop reaches the address fine. That is not a frontend fault; test from the laptop.
+- On a VM behind a port forward, the web address doesn't answer from inside the server while the laptop reaches it fine. The installer's check then warns `the web app runs on this server (127.0.0.1), but http://… doesn't answer from here` (installers from before that warning fail with `❌ web app answers at http://…`). That is not a frontend fault; test from the laptop.
 
 ## 2. Preconditions
 
