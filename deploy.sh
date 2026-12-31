@@ -14,6 +14,10 @@ set -euo pipefail
 # Both publish the edge on all interfaces :80 (reachable at <server-ip>:80), on one machine or several.
 # The target and DEPLOY_ENV are independent: the target picks the compose/env file,
 # DEPLOY_ENV is the startup security gate.
+# Optional (LAYOUT.md in govsuitedms-deployment-physical-tools; the installer sets them):
+#   GOVSUITE_ENV_FILE   the env file to use (default: frontend.env.<target> next to this script)
+#   GOVSUITE_IMAGE_DIR  the folder holding frontend-<arch>.tar (default: next to this script)
+# Unset, the package deploys on its own exactly as before. No keys are needed.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IMAGE_NAME="govsuite-edge"
@@ -36,8 +40,15 @@ else
 fi
 IMAGE_TAG="$TARGET"
 COMPOSE_FILE="$SCRIPT_DIR/docker-compose.$TARGET.yml"
-ENV_FILE="$SCRIPT_DIR/frontend.env.$TARGET"
+ENV_FROM_CALLER="${GOVSUITE_ENV_FILE:+yes}"
+ENV_FILE="${GOVSUITE_ENV_FILE:-$SCRIPT_DIR/frontend.env.$TARGET}"
+# A relative GOVSUITE_ENV_FILE is taken from the current folder.
+case "$ENV_FILE" in /*) ;; *) ENV_FILE="$PWD/$ENV_FILE" ;; esac
 ENV_NAME="$(basename "$ENV_FILE")"
+# The compose file's env_file reads the same file.
+export GOVSUITE_ENV_FILE="$ENV_FILE"
+IMAGE_DIR="${GOVSUITE_IMAGE_DIR:-$SCRIPT_DIR}"
+case "$IMAGE_DIR" in /*) ;; *) IMAGE_DIR="$PWD/$IMAGE_DIR" ;; esac
 COMPOSE_PROJECT="govsuite-edge-$TARGET"
 echo "🎯 Deploy target: $TARGET ($(basename "$COMPOSE_FILE"))"
 
@@ -53,7 +64,7 @@ case "$(uname -m)" in
     exit 1
     ;;
 esac
-TAR_FILE="$SCRIPT_DIR/frontend-$ARCH.tar"
+TAR_FILE="$IMAGE_DIR/frontend-$ARCH.tar"
 
 echo "🔍 Checking prerequisites..."
 
@@ -75,19 +86,22 @@ fi
 if [ ! -f "$TAR_FILE" ]; then
   echo "❌ Error: $(basename "$TAR_FILE") not found at $TAR_FILE"
   # package-for-desktop.sh builds one architecture; say which one this folder holds.
-  PACKAGED_TAR=$(ls "$SCRIPT_DIR"/frontend-*.tar 2>/dev/null | head -1 || true)
+  PACKAGED_TAR=$(ls "$IMAGE_DIR"/frontend-*.tar 2>/dev/null | head -1 || true)
   if [ -n "$PACKAGED_TAR" ]; then
     echo "   This package was built for $(basename "$PACKAGED_TAR" .tar | sed 's/^frontend-//'), but this server is $ARCH."
     echo "   Re-run package-for-desktop.sh and choose ${ARCH%64}."
   else
-    echo "   Make sure to copy $(basename "$TAR_FILE") to the same directory as this script"
+    echo "   Make sure to copy $(basename "$TAR_FILE") to $IMAGE_DIR"
   fi
   exit 1
 fi
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "❌ Error: $ENV_NAME not found at $ENV_FILE"
-  if [ -f "$SCRIPT_DIR/frontend.env" ]; then
+  if [ -n "$ENV_FROM_CALLER" ]; then
+    echo "   GOVSUITE_ENV_FILE points to it: check the path, or unset GOVSUITE_ENV_FILE to use"
+    echo "   frontend.env.$TARGET next to this script"
+  elif [ -f "$SCRIPT_DIR/frontend.env" ]; then
     echo "   frontend.env (from an older package) is no longer read. Re-run package-for-desktop.sh"
     echo "   and copy a fresh folder, or rename it with: mv frontend.env $ENV_NAME"
   else

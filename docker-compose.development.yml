@@ -9,7 +9,8 @@ services:
     image: govsuite-edge:development
     container_name: govsuite-edge-development
     restart: unless-stopped
-    env_file: ./frontend.env.development
+    # deploy.sh sets GOVSUITE_ENV_FILE (the installer may point it elsewhere); unset, the file next to this one.
+    env_file: ${GOVSUITE_ENV_FILE:-./frontend.env.development}
     ports:
       # LAN entry point on all interfaces, same :80 as production (so one setup per server).
       - '80:80'
