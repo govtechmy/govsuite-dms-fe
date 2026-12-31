@@ -150,12 +150,11 @@ govsuite-edge-deploy-<target>-<amd|arm>/
 ├── reports/                            images-report.txt (what's inside and its CVE scan result),
 │                                       grype-edge.tsv (Grype's findings); scout-edge.txt and
 │                                       sbom-edge.spdx.json when Scout is installed
-├── BUILT-FROM.txt                      repo, branch, commit, target, arch, image and base images
-├── images-report.txt                   old name: a copy of reports/images-report.txt
-└── scan/                               old name: a copy of the scanner files in reports/
+└── BUILT-FROM.txt                      repo, ref, commit, subject, built (the installer's keys),
+                                        plus image and cve lines
 ```
 
-`images-report.txt` and `scan/` at the top are the old names, kept until the installer reads `reports/`; they go in the layout cleanup step. The edge needs no keys, so the package has no `secrets/`.
+`images-report.txt` and `scan/` are no longer at the top of the package: both are in `reports/`. The edge needs no keys, so the package has no `secrets/`.
 
 ### Deploying
 

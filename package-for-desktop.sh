@@ -12,8 +12,6 @@ set -euo pipefail
 # The package follows LAYOUT.md (govsuitedms-deployment-physical-tools):
 #   deploy.sh  docker-compose.<target>.yml  frontend-<arch>.tar  frontend.env.<target>.example
 #   frontend.env.<target>  scripts/check.sh  reports/ (images-report.txt + scanner output)  BUILT-FROM.txt
-# images-report.txt and scan/ are also written at the top, as before, until the installer
-# reads reports/ (then they go, in the layout cleanup step).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IMAGE_NAME="govsuite-edge"
@@ -264,7 +262,6 @@ if COMMIT="$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2> /dev/null)"; then
 else
   COMMIT="unknown (not a git checkout)"
 fi
-BRANCH="$(git -C "$SCRIPT_DIR" rev-parse --abbrev-ref HEAD 2> /dev/null || echo unknown)"
 # The shipped image is built FROM NGINX_IMAGE (NODE_IMAGE only builds the static files).
 DIGEST="${NGINX_IMAGE#*@sha256:}"
 {
@@ -305,22 +302,23 @@ cp "$SCRIPT_DIR/$ENV_NAME.example" "$DEST_DIR/"
 mkdir -p "$DEST_DIR/scripts"
 cp "$SCRIPT_DIR/scripts/check.sh" "$DEST_DIR/scripts/"
 cp -R "$REPORTS" "$DEST_DIR/"
-# Old names, kept until the installer reads reports/ (LAYOUT.md "Old names stay working").
-cp "$REPORTS/images-report.txt" "$DEST_DIR/"
-mkdir -p "$DEST_DIR/scan"
-find "$REPORTS" -maxdepth 1 -type f ! -name images-report.txt -exec cp {} "$DEST_DIR/scan/" \;
+# What this package was built from (same keys as the GovSuite installer's BUILT-FROM.txt:
+# repo, ref, commit, subject, built; the installer reads ref, commit and subject).
+if FULL_COMMIT="$(git -C "$SCRIPT_DIR" rev-parse HEAD 2> /dev/null)"; then
+  REF="$(git -C "$SCRIPT_DIR" rev-parse --abbrev-ref HEAD 2> /dev/null || echo unknown)"
+  SUBJECT="$(git -C "$SCRIPT_DIR" log -1 --format='%ad %s' --date=short 2> /dev/null || true)"
+  case "$COMMIT" in *dirty*) FULL_COMMIT="$FULL_COMMIT (dirty)" ;; esac
+else
+  FULL_COMMIT="unknown (not a git checkout)" REF=unknown SUBJECT=""
+fi
 {
-  echo "# govsuite built-from v1"
-  echo "service: frontend"
-  echo "repo: govsuite-dms-fe"
-  echo "branch: $BRANCH"
-  echo "commit: $COMMIT"
-  echo "packaged: $CREATED"
-  echo "target: $TARGET"
-  echo "arch: $ARCH"
-  echo "image: $IMAGE_NAME:$IMAGE_TAG (saved as $IMAGE_NAME:$IMAGE_TAG-$ARCH in frontend-$ARCH.tar)"
-  echo "base: NODE_IMAGE=$NODE_IMAGE"
-  echo "base: NGINX_IMAGE=$NGINX_IMAGE"
+  echo "repo     govsuite-dms-fe"
+  echo "ref      $REF"
+  echo "commit   $FULL_COMMIT"
+  echo "subject  ${SUBJECT:-unknown}"
+  echo "built    $CREATED for linux/$ARCH, $TARGET"
+  echo "image    $OURS from ${NGINX_IMAGE%@*}@sha256:${DIGEST:0:12}…"
+  echo "cve      $STATUS (reports/images-report.txt)"
 } > "$DEST_DIR/BUILT-FROM.txt"
 chmod +x "$DEST_DIR/deploy.sh" "$DEST_DIR/scripts/check.sh"
 echo "✓ Files copied"
