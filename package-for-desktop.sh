@@ -9,12 +9,17 @@ set -euo pipefail
 #   development -> docker-compose.development.yml, govsuite-edge:development, govsuite-edge-development on 80:80
 # The package target picks the compose/env file; DEPLOY_ENV (inside the env file) is the startup
 # security gate. They are independent. See README "Packaging" and "Versions and CVEs".
+# The package follows LAYOUT.md (govsuitedms-deployment-physical-tools):
+#   deploy.sh  docker-compose.<target>.yml  frontend-<arch>.tar  frontend.env.<target>.example
+#   frontend.env.<target>  scripts/check.sh  reports/ (images-report.txt + scanner output)  BUILT-FROM.txt
+# images-report.txt and scan/ are also written at the top, as before, until the installer
+# reads reports/ (then they go, in the layout cleanup step).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IMAGE_NAME="govsuite-edge"
 # Fixable critical CVEs: a warning until release 1.0.0, then set to stop (README "Versions and CVEs").
 CVE_GATE=warn
-# The CVE scanner (its counts go into images-report.txt), pinned like every image.
+# The CVE scanner (its counts go into reports/images-report.txt), pinned like every image.
 GRYPE_IMAGE="anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77"
 
 if [ $# -gt 0 ]; then
@@ -158,6 +163,13 @@ if [ ! -f "$SCRIPT_DIR/cve-exceptions.txt" ]; then
   exit 1
 fi
 
+for shipped in "$ENV_NAME.example" scripts/check.sh; do
+  if [ ! -f "$SCRIPT_DIR/$shipped" ]; then
+    echo "❌ Error: $shipped not found at $SCRIPT_DIR/$shipped (it is tracked in the repo)"
+    exit 1
+  fi
+done
+
 OURS="$IMAGE_NAME:$IMAGE_TAG-$ARCH"
 CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
@@ -170,10 +182,11 @@ echo ""
 
 # CVE scan of the image that is shipped (README "Versions and CVEs"). Grype gives the counts;
 # Scout's output and SBOM are saved next to them when Scout is installed. The report and the
-# scanner output go into the package folder (images-report.txt, scan/).
+# scanner output go into the package's reports/ folder (reports/images-report.txt).
 SCAN_DIR="$(mktemp -d)"
 trap 'rm -rf "$SCAN_DIR"' EXIT
-mkdir -p "$SCAN_DIR/scan"
+REPORTS="$SCAN_DIR/reports"
+mkdir -p "$REPORTS"
 EXCEPTIONS="$SCRIPT_DIR/cve-exceptions.txt"
 PART="edge"
 TODAY="$(date -u +%Y-%m-%d)"
@@ -197,10 +210,10 @@ STATUS="NOT-SCANNED"
 C=- H=- M=- L=- EXCEPTED=-
 if docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v govsuite-grype-db:/grype-db \
      -e GRYPE_DB_CACHE_DIR=/grype-db -v "$SCAN_DIR/grype.tmpl:/grype.tmpl:ro" \
-     "$GRYPE_IMAGE" "docker:$OURS" -o template -t /grype.tmpl > "$SCAN_DIR/scan/grype-$PART.tsv" 2> "$SCAN_DIR/grype.err"; then
+     "$GRYPE_IMAGE" "docker:$OURS" -o template -t /grype.tmpl > "$REPORTS/grype-$PART.tsv" 2> "$SCAN_DIR/grype.err"; then
   SCANNERS="grype $(docker run --rm "$GRYPE_IMAGE" version 2>/dev/null | awk '/^Version:/ {print $2}')"
   # One line per fixable CVE: "<severity> <id>", each CVE counted once.
-  FIXABLE="$(awk -F'\t' '$3 == "fixed" { print $2, $1 }' "$SCAN_DIR/scan/grype-$PART.tsv" | sort -u)"
+  FIXABLE="$(awk -F'\t' '$3 == "fixed" { print $2, $1 }' "$REPORTS/grype-$PART.tsv" | sort -u)"
   count() { printf '%s\n' "$FIXABLE" | awk -v sev="$1" '$1 == sev' | wc -l | tr -d ' '; }
   C="$(count Critical)"; H="$(count High)"; M="$(count Medium)"; L="$(count Low)"
   OPEN_CRITICAL="" OPEN_HIGH="" EXCEPTED=0
@@ -235,13 +248,13 @@ if docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v govsuite-gryp
   [ "$EXCEPTED" -eq 0 ] && EXCEPTED=-
   echo "✓ Fixable CVEs: critical $C, high $H, medium $M, low $L (excepted: $EXCEPTED) → $STATUS"
 else
-  echo "⚠️  Warning: no CVE scanner could run (offline?). The package is marked NOT-SCANNED in images-report.txt."
+  echo "⚠️  Warning: no CVE scanner could run (offline?). The package is marked NOT-SCANNED in reports/images-report.txt."
   sed 's/^/   /' "$SCAN_DIR/grype.err" | tail -3
-  rm -f "$SCAN_DIR/scan/grype-$PART.tsv"
+  rm -f "$REPORTS/grype-$PART.tsv"
 fi
 if docker scout version &> /dev/null; then
-  docker scout cves "local://$OURS" --format packages > "$SCAN_DIR/scan/scout-$PART.txt" 2>&1 || true
-  docker scout sbom "local://$OURS" --format spdx --output "$SCAN_DIR/scan/sbom-$PART.spdx.json" > /dev/null 2>&1 || true
+  docker scout cves "local://$OURS" --format packages > "$REPORTS/scout-$PART.txt" 2>&1 || true
+  docker scout sbom "local://$OURS" --format spdx --output "$REPORTS/sbom-$PART.spdx.json" > /dev/null 2>&1 || true
   SCANNERS="${SCANNERS:+$SCANNERS, }scout $(docker scout version 2>/dev/null | grep -oE 'v[0-9][0-9.]*' | head -1)"
   echo "✓ Scout report and SBOM saved"
 fi
@@ -251,6 +264,7 @@ if COMMIT="$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2> /dev/null)"; then
 else
   COMMIT="unknown (not a git checkout)"
 fi
+BRANCH="$(git -C "$SCRIPT_DIR" rev-parse --abbrev-ref HEAD 2> /dev/null || echo unknown)"
 # The shipped image is built FROM NGINX_IMAGE (NODE_IMAGE only builds the static files).
 DIGEST="${NGINX_IMAGE#*@sha256:}"
 {
@@ -264,7 +278,7 @@ DIGEST="${NGINX_IMAGE#*@sha256:}"
   printf 'image\tbase\tcritical\thigh\tmedium\tlow\texcepted\tstatus\n'
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$IMAGE_NAME:$IMAGE_TAG" "${NGINX_IMAGE%@*}@sha256:${DIGEST:0:12}…" "$C" "$H" "$M" "$L" "$EXCEPTED" "$STATUS"
   echo "result: $STATUS"
-} > "$SCAN_DIR/images-report.txt"
+} > "$REPORTS/images-report.txt"
 echo ""
 
 echo "📁 Preparing $DEST_DIR..."
@@ -286,9 +300,29 @@ cp "$SCRIPT_DIR/deploy.sh" "$DEST_DIR/"
 cp "$SCRIPT_DIR/$COMPOSE_NAME" "$DEST_DIR/"
 
 cp "$ENV_FILE" "$DEST_DIR/"
-cp "$SCAN_DIR/images-report.txt" "$DEST_DIR/"
-cp -R "$SCAN_DIR/scan" "$DEST_DIR/"
-chmod +x "$DEST_DIR/deploy.sh"
+cp "$SCRIPT_DIR/$ENV_NAME.example" "$DEST_DIR/"
+# The service's jobs (LAYOUT.md "Standard script verbs"); scripts/dev.mjs is for local development only.
+mkdir -p "$DEST_DIR/scripts"
+cp "$SCRIPT_DIR/scripts/check.sh" "$DEST_DIR/scripts/"
+cp -R "$REPORTS" "$DEST_DIR/"
+# Old names, kept until the installer reads reports/ (LAYOUT.md "Old names stay working").
+cp "$REPORTS/images-report.txt" "$DEST_DIR/"
+mkdir -p "$DEST_DIR/scan"
+find "$REPORTS" -maxdepth 1 -type f ! -name images-report.txt -exec cp {} "$DEST_DIR/scan/" \;
+{
+  echo "# govsuite built-from v1"
+  echo "service: frontend"
+  echo "repo: govsuite-dms-fe"
+  echo "branch: $BRANCH"
+  echo "commit: $COMMIT"
+  echo "packaged: $CREATED"
+  echo "target: $TARGET"
+  echo "arch: $ARCH"
+  echo "image: $IMAGE_NAME:$IMAGE_TAG (saved as $IMAGE_NAME:$IMAGE_TAG-$ARCH in frontend-$ARCH.tar)"
+  echo "base: NODE_IMAGE=$NODE_IMAGE"
+  echo "base: NGINX_IMAGE=$NGINX_IMAGE"
+} > "$DEST_DIR/BUILT-FROM.txt"
+chmod +x "$DEST_DIR/deploy.sh" "$DEST_DIR/scripts/check.sh"
 echo "✓ Files copied"
 echo ""
 
@@ -300,3 +334,4 @@ echo ""
 echo "Next steps:"
 echo "  1. Copy the entire '$DEST_DIR' folder to your pendrive"
 echo "  2. On the target server (BM1), run: ./deploy.sh"
+echo "  3. Check it any time with: ./scripts/check.sh"

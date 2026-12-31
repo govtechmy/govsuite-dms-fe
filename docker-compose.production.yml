@@ -7,7 +7,8 @@ services:
     # govsuitedms-wireguard verify.sh and govsuitedms-pki are updated to this name separately).
     container_name: govsuite-edge-production
     restart: unless-stopped
-    env_file: ./frontend.env.production
+    # deploy.sh sets GOVSUITE_ENV_FILE (the installer may point it elsewhere); unset, the file next to this one.
+    env_file: ${GOVSUITE_ENV_FILE:-./frontend.env.production}
     ports:
       # The platform's only LAN-facing port (plan.md §1). No 443 until plan.md B4.
       - '0.0.0.0:80:80'

@@ -102,6 +102,7 @@ The container serves the built app via nginx. At startup, `docker/entrypoint.sh`
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `package-for-desktop.sh`            | Run on a machine **with** internet/Docker access. Asks the architecture and the deployment, builds and scans the image and assembles a ready-to-copy deploy folder on the Desktop                                  |
 | `deploy.sh`                         | Run on the **airgapped server**. Loads the image and starts it with whichever compose file was packaged; nothing to choose                                                                                         |
+| `scripts/check.sh`                  | Shipped in the package as `scripts/check.sh`: the edge's health on the server (see [Checking](#checking)). `scripts/dev.mjs` is only for `pnpm run dev` and is not shipped                                         |
 | `docker-compose.development.yml`    | Development: project `govsuite-edge-development`, container `govsuite-edge-development` on all interfaces (`80:80`), reads `frontend.env.development`                                                              |
 | `docker-compose.production.yml`     | Production: project `govsuite-edge-production`, container `govsuite-edge-production` on `0.0.0.0:80`, reads `frontend.env.production`                                                                              |
 | `Dockerfile`                        | Multi-stage build: `NODE_IMAGE` build stage → `NGINX_IMAGE` production stage, both pinned by tag and digest (see [Versions and CVEs](#versions-and-cves))                                                          |
@@ -135,8 +136,26 @@ Then it:
 - Uses `frontend.env.<target>`; stops if it is missing (with the `cp frontend.env.<target>.example frontend.env.<target>` hint) or empty.
 - Stops if `PROXY=ON` but `BACKEND_INTERNAL_URL` is not set.
 - Stops if `DEPLOY_ENV=production` (refused until the next production setup). Warns, without stopping, if `DEPLOY_ENV` is a typo (deploy will refuse it), if a production package has `DEPLOY_ENV=development` or unset (plain HTTP, Phase A), or if the env file still has `*.example.internal` placeholders.
-- Builds `govsuite-edge:<target>-<arch>` with `docker build --platform linux/<arch>` and scans it with Grype (see [Versions and CVEs](#versions-and-cves)): a fixable critical CVE warns until release 1.0.0 (then it stops packaging), a fixable high warns, and the result goes into `images-report.txt`. Docker Scout is optional: when installed, its report and an SBOM are saved in `scan/`.
-- Clears and fills `~/Desktop/govsuite-edge-deploy-<target>-<amd|arm>` (only after the build and scan, so a failed build leaves the previous package) with exactly: `deploy.sh`, `docker-compose.<target>.yml`, `frontend.env.<target>`, `frontend-<amd64|arm64>.tar`, `images-report.txt` (what's inside and its CVE scan result) and `scan/` (Grype's findings; Scout's report and SBOM when Scout is installed).
+- Builds `govsuite-edge:<target>-<arch>` with `docker build --platform linux/<arch>` and scans it with Grype (see [Versions and CVEs](#versions-and-cves)): a fixable critical CVE warns until release 1.0.0 (then it stops packaging), a fixable high warns, and the result goes into `reports/images-report.txt`. Docker Scout is optional: when installed, its report and an SBOM are saved in `reports/`.
+- Clears and fills `~/Desktop/govsuite-edge-deploy-<target>-<amd|arm>` (only after the build and scan, so a failed build leaves the previous package) with the package layout every GovSuite service follows (`LAYOUT.md` in `govsuitedms-deployment-physical-tools`):
+
+```
+govsuite-edge-deploy-<target>-<amd|arm>/
+├── deploy.sh
+├── docker-compose.<target>.yml
+├── frontend-<amd64|arm64>.tar          the image
+├── frontend.env.<target>               the env file deploy.sh reads
+├── frontend.env.<target>.example       its template
+├── scripts/check.sh                    the edge's health (see Checking)
+├── reports/                            images-report.txt (what's inside and its CVE scan result),
+│                                       grype-edge.tsv (Grype's findings); scout-edge.txt and
+│                                       sbom-edge.spdx.json when Scout is installed
+├── BUILT-FROM.txt                      repo, branch, commit, target, arch, image and base images
+├── images-report.txt                   old name: a copy of reports/images-report.txt
+└── scan/                               old name: a copy of the scanner files in reports/
+```
+
+`images-report.txt` and `scan/` at the top are the old names, kept until the installer reads `reports/`; they go in the layout cleanup step. The edge needs no keys, so the package has no `secrets/`.
 
 ### Deploying
 
@@ -156,6 +175,29 @@ There is nothing to choose: it
 - Production only: removes `govsuite-edge`, production's container name in older packages, which would otherwise keep serving the old version and hold port 80. It also removes a container with the new name left by a different compose project.
 - Starts it with `docker compose --env-file frontend.env.<target> -f docker-compose.<target>.yml up -d --no-build --force-recreate`, waits up to 30 seconds for the health check, and prints the logs if it fails.
 - Reports the address: `<server-ip>:80 (all interfaces)` for both targets.
+
+On its own it needs nothing else. The installer may set, both optional (`LAYOUT.md`):
+
+| Variable             | Default                                   | Meaning                                                                                                    |
+| -------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `GOVSUITE_ENV_FILE`  | `frontend.env.<target>` next to deploy.sh | the env file to use (the compose file's `env_file` reads the same one); relative = from the current folder |
+| `GOVSUITE_IMAGE_DIR` | the package folder                        | where `frontend-<arch>.tar` is                                                                             |
+
+### Checking
+
+On the server, from the package folder:
+
+```bash
+./scripts/check.sh
+```
+
+It exits 0 when the edge is fine and 1 otherwise, with one line per check:
+
+1. `govsuite-edge-<target>` (the target comes from the compose file in the folder) is running and healthy.
+2. `http://127.0.0.1/` answers 200: the web app is served on port 80.
+3. With `PROXY=ON` in the running container: `http://127.0.0.1/api/v1/auth/me` answers 401, which shows the backend is reachable through the edge. With `PROXY` off the browser calls the backend itself, so this check is skipped.
+
+Once the installer moves to the new layout it runs this as `install.sh check frontend` (`LAYOUT.md`).
 
 Ensure the backend's firewall only accepts its API port from the edge — that is what keeps the backend off the public network.
 
@@ -234,7 +276,7 @@ Grype 0.124.0, 2026-12-24, the production stage (`NGINX_IMAGE` plus the pins) on
 | without them, no pins                               | 1        | 5     | 1      | 0     |
 | **with the exact pins (now)**                       | **0**    | **0** | **0**  | **0** |
 
-amd64 wasn't scanned in this check; every package carries its own result in `images-report.txt`.
+amd64 wasn't scanned in this check; every package carries its own result in `reports/images-report.txt`.
 
 ### Accepted exceptions
 
@@ -244,10 +286,10 @@ None: `cve-exceptions.txt` holds only its header. An accepted fixable CVE (no fi
 
 1. `docker buildx imagetools inspect node:<tag>` and `docker buildx imagetools inspect nginx:<tag>` → copy the index digest (`Digest:`).
 2. Update the `NODE_IMAGE` / `NGINX_IMAGE` line in `Dockerfile`. Same tag = a refresh; a new tag = a version bump, in its own PR with a test run ([CLAUDE-DEPLOY-TEST.md](CLAUDE-DEPLOY-TEST.md)).
-3. Run `./package-for-desktop.sh` and check `images-report.txt`. A fixable CVE that comes back: pin that package, or add an exception.
+3. Run `./package-for-desktop.sh` and check `reports/images-report.txt`. A fixable CVE that comes back: pin that package, or add an exception.
 4. Branch `hotfix/govsuitedms/refresh-bases` off `develop`, commit `hotfix : govsuitedms : refresh base image digests`, PR to `develop` with the before/after counts.
 
-**What packaging does with the scan.** Grype runs as a Docker image (`anchore/grype`, pinned by digest in `package-for-desktop.sh`; the first run downloads it and its database into the Docker volume `govsuite-grype-db`), so it needs internet on the packaging machine and nothing on the server. Docker Scout is optional: when installed, its report and an SBOM are saved in `scan/`.
+**What packaging does with the scan.** Grype runs as a Docker image (`anchore/grype`, pinned by digest in `package-for-desktop.sh`; the first run downloads it and its database into the Docker volume `govsuite-grype-db`), so it needs internet on the packaging machine and nothing on the server. Docker Scout is optional: when installed, its report and an SBOM are saved in `reports/`.
 
 | Finding (fixable, not in `cve-exceptions.txt`) | Before release 1.0.0 (`CVE_GATE=warn`)                                                             | From release 1.0.0 (`CVE_GATE=stop`)                      |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
@@ -255,7 +297,7 @@ None: `cve-exceptions.txt` holds only its header. An accepted fixable CVE (no fi
 | high                                           | `⚠️ … fixable high CVE(s) …`; status `HIGH`                                                        | the same                                                  |
 | Grype can't run (offline)                      | `⚠️ no CVE scanner could run`; status `NOT-SCANNED`                                                | the same                                                  |
 
-`CVE_GATE` is one line near the top of `package-for-desktop.sh`, deliberately not an option or a question. `images-report.txt` in every package:
+`CVE_GATE` is one line near the top of `package-for-desktop.sh`, deliberately not an option or a question. `reports/images-report.txt` in every package:
 
 ```
 # govsuite images report v1
@@ -307,7 +349,7 @@ There is no unit test suite and no CI test job (the only workflow, `.github/work
 | `govsuite-edge-<other> is still on this server and would hold port 80` / `govsuite-edge is still on this server`     | `docker rm -f` the container named (one setup per server)                                                                                                                                                                                            |
 | `Edge health check failed` / `⚠️ Timeout waiting for the edge health check`                                          | Read the printed logs (`docker logs govsuite-edge-<target>`); usually the env file                                                                                                                                                                   |
 | `cve-exceptions.txt not found`                                                                                       | It is tracked in the repo; restore it (`git checkout cve-exceptions.txt`)                                                                                                                                                                            |
-| `⚠️ … has N fixable critical CVE(s) not in cve-exceptions.txt … Packaging continues`                                 | Before release 1.0.0 it ships, marked `CRITICAL` in `images-report.txt`; fix within 7 days: refresh the base or pin the package ([How to refresh](#how-to-refresh))                                                                                  |
+| `⚠️ … has N fixable critical CVE(s) not in cve-exceptions.txt … Packaging continues`                                 | Before release 1.0.0 it ships, marked `CRITICAL` in `reports/images-report.txt`; fix within 7 days: refresh the base or pin the package ([How to refresh](#how-to-refresh))                                                                          |
 | `❌ … has N fixable critical CVE(s) not in cve-exceptions.txt … Refresh the base`                                    | From release 1.0.0 (`CVE_GATE=stop`): refresh the base or pin the package, or add an exception with a reason                                                                                                                                         |
 | `⚠️ … has N fixable high CVE(s) not in cve-exceptions.txt`                                                           | Fix within 30 days, or add an exception with a reason ([Accepted exceptions](#accepted-exceptions))                                                                                                                                                  |
 | `⚠️ cve-exceptions.txt: <id> was due for review on <date>`                                                           | Check whether a fix exists now; fix it, or set a new review date                                                                                                                                                                                     |
